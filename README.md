@@ -9,7 +9,7 @@ COSLINK 的 Flutter 移动端客户端（Android 优先），由原 Kotlin/Jetpa
 | 首页 | 品牌主视觉、服务市场入口、PHP API 健康检查（实时 `LIVE/OFFLINE` 与请求 ID） | `GET /health` |
 | 认证 | 邮箱验证码注册、邮箱登录、会话恢复、401 单飞刷新轮换、退出、退出其他设备、修改密码；Token 通过 Android Keystore AES-GCM 加密持久化，Keystore 不可用时降级为仅内存会话并提示 | `POST /auth/email/send`、`/auth/register`、`/auth/login`、`/auth/refresh`、`/auth/logout`、`/auth/password`、`/auth/logout-others`、`GET /users/profile` |
 | 我的 | 游客内嵌登录/注册表单；已登录展示头像、昵称、邮箱、城市、简介、认证状态；编辑资料（昵称/城市/简介/头像上传或移除）；设置（跟随系统/浅色/深色外观、退出其他设备、修改密码） | `GET/POST /users/profile`（multipart） |
-| 创作者中心 | 六种身份入驻申请（作品图上传）、审核记录、驳回后修改重提、通过后查看公开主页/发布服务；入口：我的服务、我的档期、接单管理 | `POST /creators/apply`、`GET /creators/me`、`GET /creators/{id}` |
+| 创作者中心 | 六种身份入驻申请（作品图上传）、审核记录、驳回后修改重提、通过后查看公开主页/编辑资料/发布服务；入口：我的服务、我的档期、接单管理 | `POST /creators/apply`、`GET/PUT /creators/me`、`GET /creators/{id}` |
 | 服务市场 | 公开浏览：分类筛选、城市、价格区间（元→分）、排序（最新/价格升/降）、分页；服务详情（封面、套餐、创作者、价格）与公开创作者主页；从套餐进入预约 | `GET /services/categories`、`GET /services`、`GET /services/{id}`、`GET /creators/{id}` |
 | 创作者服务 | 我的服务：草稿/审核中/已发布/已驳回/已下架；创建/编辑 1–5 个套餐的服务、上传/删除封面、提交审核、重新提交、下架 | `GET /services/mine`、`POST /services`、`PUT /services/{id}`、`POST /services/{id}/submit\|offline`、`POST/DELETE /services/{id}/cover` |
 | 档期 | 设置通用或绑定服务的可预约时段（日期+时间+15–1440 分钟，本地时区转带偏移 ISO 8601）、查看占用与预约编号、已占用不可删除 | `GET /schedules/mine`、`POST /schedules`、`DELETE /schedules/{id}`、`GET /creators/{profileId}/schedules` |
@@ -109,7 +109,7 @@ PUB_HOSTED_URL=https://pub.flutter-io.cn \
 /Volumes/Samsung/vibetools/flutter/bin/flutter --no-version-check test
 ```
 
-单元测试覆盖：金额/码点/时间/档期 ISO 格式化、核心模型解析、multipart 编码、`AuthRepository`（并发 401 单飞刷新、重放、多地址回退、上传重放、公开读匿名降级、临时会话、改密/登出清理）、`CreatorRepository`，以及各功能仓库的请求方法/查询参数/幂等头/错误透传（使用 `test/support/fake_transport.dart` 的进程内替身，不发真实网络请求）。`test/widget_test.dart` 覆盖液态玻璃底栏切换、社区模型与时间格式化。
+单元测试覆盖：金额/码点/时间/档期 ISO 格式化、核心模型解析、multipart 编码、`AuthRepository`（并发 401 单飞刷新、重放、多地址回退、上传重放、公开读匿名降级、临时会话、改密/登出清理）、`CreatorRepository`（含创作者资料修改与错误透传）、`AuthController` 创作者资料更新，以及各功能仓库的请求方法/查询参数/幂等头/错误透传（使用 `test/support/fake_transport.dart` 的进程内替身，不发真实网络请求）。`test/widget_test.dart` 覆盖液态玻璃底栏切换、社区模型与时间格式化。
 
 ## 目录约定
 

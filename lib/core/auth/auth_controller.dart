@@ -181,6 +181,38 @@ class AuthController extends ChangeNotifier {
     });
   }
 
+  /// 修改已通过的创作者资料，成功后刷新入驻记录与公开主页资料。
+  Future<void> updateCreatorProfile({
+    required int profileId,
+    required String name,
+    required String city,
+    required String title,
+    required String bio,
+    int? priceFen,
+  }) {
+    return _run((before) async {
+      await _creators.updateProfile(
+        profileId: profileId,
+        displayName: name,
+        serviceCity: city,
+        introduction: bio,
+        serviceTitle: title,
+        priceFen: priceFen,
+      );
+      try {
+        final history = await _creators.mine();
+        return AccountState(
+          user: before.user,
+          notice: '创作者资料已更新',
+          history: history,
+        );
+      } catch (_) {
+        if (!repository.signedIn) rethrow;
+        return AccountState(user: before.user, notice: '创作者资料已更新，请刷新查看');
+      }
+    });
+  }
+
   Future<void> applyCreator(Map<String, String> fields, Uint8List jpeg) {
     return _run((before) async {
       await _creators.submit(fields, jpeg);

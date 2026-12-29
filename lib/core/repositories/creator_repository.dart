@@ -29,4 +29,28 @@ class CreatorRepository {
       file: MultipartFile(field: 'evidence', bytes: jpeg),
     );
   }
+
+  /// 修改本人已通过审核的创作者资料（展示名、城市、介绍、服务标题与参考起价）。
+  Future<Creator> updateProfile({
+    required int profileId,
+    required String displayName,
+    required String serviceCity,
+    required String introduction,
+    required String serviceTitle,
+    int? priceFen,
+  }) async {
+    final data = await _auth.authorized(
+      'creators/me',
+      method: 'PUT',
+      body: {
+        'creator_profile_id': profileId,
+        'display_name': displayName.trim(),
+        'service_city': serviceCity.trim(),
+        'introduction': introduction.trim(),
+        'service_title': serviceTitle.trim(),
+        'price_fen': priceFen,
+      },
+    );
+    return Creator.fromJson(asJsonMap(data['profile']));
+  }
 }

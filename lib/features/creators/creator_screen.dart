@@ -9,6 +9,7 @@ import '../bookings/bookings_screen.dart';
 import '../bookings/schedule_screen.dart';
 import '../services/my_services_screen.dart';
 import '../services/service_edit_screen.dart';
+import 'creator_edit_screen.dart';
 import 'public_creator_screen.dart';
 
 /// 创作者中心：入驻记录、驳回重提、申请表单，对齐 Android `CreatorScreen`。
@@ -72,6 +73,15 @@ class _CreatorScreenState extends State<CreatorScreen> {
 
   void _push(WidgetBuilder builder) {
     Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: builder));
+  }
+
+  Future<void> _openEditProfile(Creator profile) async {
+    context.auth.dismissMessage();
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => CreatorEditScreen(profile: profile),
+      ),
+    );
   }
 
   @override
@@ -214,6 +224,9 @@ class _CreatorScreenState extends State<CreatorScreen> {
             onRetry: () => _openForm(record.creator.id),
             onOpenProfile: (id) =>
                 _push((_) => PublicCreatorScreen(creatorId: id)),
+            onEditProfile: () {
+              if (profile != null) _openEditProfile(profile);
+            },
             onNewService: (id) =>
                 _push((_) => ServiceEditScreen(creatorProfileId: id)),
           ),
@@ -311,6 +324,7 @@ class _RecordCard extends StatelessWidget {
     required this.busy,
     required this.onRetry,
     required this.onOpenProfile,
+    required this.onEditProfile,
     required this.onNewService,
   });
 
@@ -320,6 +334,7 @@ class _RecordCard extends StatelessWidget {
   final bool busy;
   final VoidCallback onRetry;
   final ValueChanged<int> onOpenProfile;
+  final VoidCallback onEditProfile;
   final ValueChanged<int> onNewService;
 
   @override
@@ -413,6 +428,10 @@ class _RecordCard extends StatelessWidget {
                 FilledButton.tonal(
                   onPressed: () => onOpenProfile(approvedProfile.id),
                   child: const Text('查看公开主页'),
+                ),
+                OutlinedButton(
+                  onPressed: onEditProfile,
+                  child: const Text('编辑资料'),
                 ),
                 OutlinedButton(
                   onPressed: () => onNewService(approvedProfile.id),

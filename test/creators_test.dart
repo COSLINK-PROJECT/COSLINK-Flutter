@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:coslink_flutter/core/api/api_client.dart';
+import 'package:coslink_flutter/core/auth/auth_controller.dart';
 import 'package:coslink_flutter/core/auth/auth_repository.dart';
 import 'package:coslink_flutter/core/auth/session_store.dart';
 import 'package:coslink_flutter/core/models/creator_models.dart';
@@ -260,6 +262,222 @@ void main() {
       expect(form.file!.field, 'evidence');
       expect(form.file!.bytes, bytes);
       expect(form.file!.contentType, 'image/jpeg');
+    });
+
+    test('updateProfile 以 PUT creators/me 提交资料并解析返回主页', () async {
+      final fake = FakeTransport((request) {
+        if (request.path == 'auth/login') return _authEnvelope();
+        if (request.path == 'creators/me' && request.method == 'PUT') {
+          return envelope({
+            'profile': _creatorJson(
+              id: 21,
+              name: '新名字',
+              city: '杭州',
+              title: '新标题',
+              bio: '新介绍',
+              priceFen: 28800,
+            ),
+          });
+        }
+        throw StateError('unexpected ${request.method} ${request.path}');
+      });
+      final repository = CreatorRepository(await _signedInAuth(fake));
+
+      final updated = await repository.updateProfile(
+        profileId: 21,
+        displayName: ' 新名字 ',
+        serviceCity: ' 杭州 ',
+        introduction: ' 新介绍 ',
+        serviceTitle: ' 新标题 ',
+        priceFen: 28800,
+      );
+
+      final call = fake.requests.singleWhere((r) => r.path == 'creators/me');
+      expect(call.method, 'PUT');
+      expect(call.bearer, 'access-1');
+      expect(call.body, {
+        'creator_profile_id': 21,
+        'display_name': '新名字',
+        'service_city': '杭州',
+        'introduction': '新介绍',
+        'service_title': '新标题',
+        'price_fen': 28800,
+      });
+      expect(updated.id, 21);
+      expect(updated.name, '新名字');
+      expect(updated.city, '杭州');
+      expect(updated.title, '新标题');
+      expect(updated.bio, '新介绍');
+      expect(updated.priceFen, 28800);
+    });
+
+    test('updateProfile 允许清空参考起价（price_fen 显式传 null）', () async {
+      final fake = FakeTransport((request) {
+        if (request.path == 'auth/login') return _authEnvelope();
+        if (request.path == 'creators/me' && request.method == 'PUT') {
+          return envelope({
+            'profile': _creatorJson(
+              id: 21,
+              name: '新名字',
+              city: '杭州',
+              title: '',
+              priceFen: null,
+            ),
+          });
+        }
+        throw StateError('unexpected ${request.method} ${request.path}');
+      });
+      final repository = CreatorRepository(await _signedInAuth(fake));
+
+      final updated = await repository.updateProfile(
+        profileId: 21,
+        displayName: '新名字',
+        serviceCity: '杭州',
+        introduction: '介绍',
+        serviceTitle: '',
+      );
+
+      final call = fake.requests.singleWhere((r) => r.path == 'creators/me');
+      expect(call.body!.containsKey('price_fen'), isTrue);
+      expect(call.body!['price_fen'], isNull);
+      expect(call.body!['service_title'], '');
+      expect(updated.priceFen, isNull);
+      expect(updated.quote, '价格面议');
+    });
+
+    test('updateProfile 透传服务端业务错误', () async {
+      final fake = FakeTransport((request) {
+        if (request.path == 'auth/login') return _authEnvelope();
+        if (request.path == 'creators/me' && request.method == 'PUT') {
+          throw const ApiException('创作者主页不存在', status: 404);
+        }
+        throw StateError('unexpected ${request.method} ${request.path}');
+      });
+      final repository = CreatorRepository(await _signedInAuth(fake));
+
+      await expectLater(
+        repository.updateProfile(
+          profileId: 999,
+          displayName: '新名字',
+          serviceCity: '杭州',
+          introduction: '介绍',
+          serviceTitle: '',
+        ),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.status, 'status', 404)
+              .having((e) => e.message, 'message', '创作者主页不存在'),
+        ),
+      );
+    });
+  });
+
+  group('AuthController 创作者资料更新', () {
+    test('保存成功后刷新入驻记录并提示「创作者资料已更新」', () async {
+      final fake = FakeTransport((request) {
+        if (request.path == 'auth/login') return _authEnvelope();
+        if (request.path == 'creators/me' && request.method == 'PUT') {
+          return envelope({
+            'profile': _creatorJson(
+              id: 21,
+              name: '新名字',
+              city: '杭州',
+              title: '新标题',
+              bio: '新介绍',
+              priceFen: 28800,
+            ),
+          });
+        }
+        if (request.path == 'creators/me' && request.method == 'GET') {
+          return envelope({
+            'applications': [
+              {
+                ..._creatorJson(
+                  id: 21,
+                  name: '新名字',
+                  city: '杭州',
+                  title: '新标题',
+                  bio: '新介绍',
+                  priceFen: 28800,
+                ),
+                'status': 'approved',
+                'review_reason': null,
+                'created_at': '2026-12-01T10:00:00Z',
+              },
+            ],
+            'profiles': [
+              _creatorJson(
+                id: 21,
+                name: '新名字',
+                city: '杭州',
+                title: '新标题',
+                bio: '新介绍',
+                priceFen: 28800,
+              ),
+            ],
+          });
+        }
+        throw StateError('unexpected ${request.method} ${request.path}');
+      });
+      final repository = AuthRepository(
+        transport: fake,
+        store: MemorySessionStore(),
+      );
+      await repository.login('tree@example.org', 'password1234');
+      final controller = AuthController(repository: repository);
+
+      await controller.updateCreatorProfile(
+        profileId: 21,
+        name: '新名字',
+        city: '杭州',
+        title: '新标题',
+        bio: '新介绍',
+        priceFen: 28800,
+      );
+
+      expect(controller.state.error, isNull);
+      expect(controller.state.notice, '创作者资料已更新');
+      expect(controller.state.busy, isFalse);
+      expect(controller.state.history, isNotNull);
+      expect(controller.state.history!.profiles.single.name, '新名字');
+      expect(controller.state.history!.records.single.creator.city, '杭州');
+      final calls = fake.requests
+          .where((r) => r.path == 'creators/me')
+          .toList(growable: false);
+      expect(calls.map((r) => r.method).toList(), ['PUT', 'GET']);
+    });
+
+    test('保存失败时保留错误、不清空已有记录', () async {
+      final fake = FakeTransport((request) {
+        if (request.path == 'auth/login') return _authEnvelope();
+        if (request.path == 'creators/me' && request.method == 'PUT') {
+          throw const ApiException(
+            '请检查字段 display_name（1–100 个字符）',
+            status: 422,
+          );
+        }
+        throw StateError('unexpected ${request.method} ${request.path}');
+      });
+      final repository = AuthRepository(
+        transport: fake,
+        store: MemorySessionStore(),
+      );
+      await repository.login('tree@example.org', 'password1234');
+      final controller = AuthController(repository: repository);
+
+      await controller.updateCreatorProfile(
+        profileId: 21,
+        name: '',
+        city: '杭州',
+        title: '',
+        bio: '介绍',
+      );
+
+      expect(controller.state.error, '请检查字段 display_name（1–100 个字符）');
+      expect(controller.state.notice, isNull);
+      expect(controller.state.busy, isFalse);
+      expect(controller.state.history, isNull);
+      expect(fake.requests.where((r) => r.path == 'creators/me').length, 1);
     });
   });
 }
