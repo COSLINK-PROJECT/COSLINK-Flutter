@@ -9,6 +9,7 @@ import '../../core/state/app_scope.dart';
 import '../../shared/widgets/data_image.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/photo_picker.dart';
+import 'gallery_screen.dart';
 import 'service_detail_screen.dart';
 import 'service_edit_screen.dart';
 import 'service_owner_repository.dart';
@@ -355,6 +356,17 @@ class _OwnedServiceCard extends StatelessWidget {
                 FilledButton.tonal(
                   onPressed: busy ? null : onEdit,
                   child: const Text('编辑'),
+                ),
+              if (item.coverEditable)
+                OutlinedButton(
+                  onPressed: busy
+                      ? null
+                      : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => GalleryScreen(item),
+                          ),
+                        ),
+                  child: const Text('管理案例图'),
                 ),
               if (item.submittable)
                 FilledButton(

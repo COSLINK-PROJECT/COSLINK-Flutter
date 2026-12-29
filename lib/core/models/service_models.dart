@@ -89,6 +89,7 @@ class ServiceCardItem {
     required this.title,
     required this.description,
     required this.city,
+    this.area = '',
     required this.serviceMode,
     required this.priceFen,
     required this.hasCover,
@@ -104,6 +105,7 @@ class ServiceCardItem {
   final String title;
   final String description;
   final String city;
+  final String area;
   final String serviceMode;
   final int priceFen;
   final bool hasCover;
@@ -122,6 +124,7 @@ class ServiceCardItem {
       title: asString(json['title']),
       description: asString(json['description']),
       city: asString(json['city']),
+      area: asString(json['service_area']),
       serviceMode: asString(json['service_mode']),
       priceFen: asInt(json['price_fen']),
       hasCover: asBool(json['has_cover']),
@@ -130,8 +133,18 @@ class ServiceCardItem {
   }
 }
 
+class CasePhoto {
+  CasePhoto.fromJson(Map<String, dynamic> json)
+    : id = asInt(json['id']),
+      image = asString(json['image']);
+  final int id;
+  final String image;
+}
+
 class ServiceDetail {
+  final List<CasePhoto> images;
   const ServiceDetail({
+    this.images = const [],
     required this.id,
     required this.creatorProfileId,
     required this.creatorUserId,
@@ -143,6 +156,7 @@ class ServiceDetail {
     required this.title,
     required this.description,
     required this.city,
+    this.area = '',
     required this.serviceMode,
     required this.cover,
     required this.packages,
@@ -160,6 +174,7 @@ class ServiceDetail {
   final String title;
   final String description;
   final String city;
+  final String area;
   final String serviceMode;
 
   /// data:image/jpeg;base64,... 或 null。
@@ -175,6 +190,7 @@ class ServiceDetail {
 
   factory ServiceDetail.fromJson(Map<String, dynamic> json) {
     return ServiceDetail(
+      images: asJsonList(json['images']).map(CasePhoto.fromJson).toList(),
       id: asInt(json['id']),
       creatorProfileId: asInt(json['creator_profile_id']),
       creatorUserId: asInt(json['creator_user_id']),
@@ -186,6 +202,7 @@ class ServiceDetail {
       title: asString(json['title']),
       description: asString(json['description']),
       city: asString(json['city']),
+      area: asString(json['service_area']),
       serviceMode: asString(json['service_mode']),
       cover: asNullableString(json['cover']),
       packages: asJsonList(json['packages'])
@@ -207,6 +224,7 @@ class OwnedService {
     required this.title,
     required this.description,
     required this.city,
+    this.area = '',
     required this.serviceMode,
     required this.status,
     required this.reviewReason,
@@ -226,6 +244,7 @@ class OwnedService {
   final String title;
   final String description;
   final String city;
+  final String area;
   final String serviceMode;
   final String status;
   final String reviewReason;
@@ -259,6 +278,7 @@ class OwnedService {
       title: asString(json['title']),
       description: asString(json['description']),
       city: asString(json['city']),
+      area: asString(json['service_area']),
       serviceMode: asString(json['service_mode']),
       status: asString(json['status']),
       reviewReason: asString(json['review_reason']),

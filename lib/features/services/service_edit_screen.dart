@@ -28,6 +28,7 @@ class _ServiceEditScreenState extends State<ServiceEditScreen> {
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _cityController = TextEditingController();
+  final _area = TextEditingController();
   final List<_PackageDraft> _packages = [];
   final List<_PackageDraft> _retiredPackages = [];
 
@@ -62,6 +63,7 @@ class _ServiceEditScreenState extends State<ServiceEditScreen> {
     _titleController.dispose();
     _descriptionController.dispose();
     _cityController.dispose();
+    _area.dispose();
     for (final pkg in _packages) {
       pkg.dispose();
     }
@@ -127,6 +129,7 @@ class _ServiceEditScreenState extends State<ServiceEditScreen> {
       _titleController.text = current.title;
       _descriptionController.text = current.description;
       _cityController.text = current.city;
+      _area.text = current.area;
       _mode = current.serviceMode;
       _packages.clear();
       for (final pkg in current.packages) {
@@ -141,6 +144,7 @@ class _ServiceEditScreenState extends State<ServiceEditScreen> {
       }
       if (_packages.isEmpty) _packages.add(_PackageDraft());
     } else {
+      _packages.add(_PackageDraft());
       if (_profileId == 0 && _profiles.length == 1) {
         _profileId = _profiles.first.id;
       }
@@ -244,6 +248,7 @@ class _ServiceEditScreenState extends State<ServiceEditScreen> {
       'title': _titleController.text.trim(),
       'description': _descriptionController.text.trim(),
       'city': _cityController.text.trim(),
+      'service_area': _area.text.trim(),
       'service_mode': _mode,
       'packages': [
         for (final pkg in _packages)
@@ -389,6 +394,13 @@ class _ServiceEditScreenState extends State<ServiceEditScreen> {
         onChanged: (_) => setState(() {}),
       ),
       const SizedBox(height: 18),
+      AppTextField(
+        label: '服务范围（选填，如市区上门、全国寄送）',
+        controller: _area,
+        enabled: !_busy,
+        maxLength: 100,
+      ),
+      const SizedBox(height: 18),
       Text('服务方式', style: _sectionTitleStyle(scheme)),
       const SizedBox(height: 8),
       Wrap(
@@ -460,7 +472,7 @@ class _ServiceEditScreenState extends State<ServiceEditScreen> {
       ),
       const SizedBox(height: 10),
       Text(
-        '保存后服务为草稿状态，可在「我的服务」上传封面并提交审核。',
+        '保存后服务为草稿状态，可在「我的服务」上传封面、案例图并提交审核。',
         style: TextStyle(
           color: scheme.onSurfaceVariant,
           fontSize: 12,

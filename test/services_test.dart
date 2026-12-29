@@ -127,6 +127,36 @@ Future<AuthRepository> _signedIn(FakeTransport fake) async {
 }
 
 void main() {
+  test('案例与范围：详情、本人读取、上传和删除', () async {
+    final photo = {'id': 8, 'image': 'data:image/jpeg;base64,YQ=='};
+    final detail = ServiceDetail.fromJson({
+      ..._detailJson(),
+      'service_area': '全城',
+      'images': [photo],
+    });
+    expect(detail.area, '全城');
+    expect(detail.images.single.id, 8);
+    final fake = FakeTransport((r) {
+      if (r.path == 'auth/login') return _authEnvelope();
+      expect(r.bearer, 'access-1');
+      if (r.method == 'DELETE') {
+        expect(r.path, 'services/9/images/8');
+        return envelope({'deleted': true});
+      }
+      expect(r.path, 'services/9/images');
+      if (r.method == 'POST') {
+        expect(r.form!.file!.field, 'image');
+        return envelope(photo);
+      }
+      return envelope({
+        'items': [photo],
+      });
+    });
+    final repo = ServiceOwnerRepository(await _signedIn(fake));
+    expect((await repo.gallery(9)).single.image, photo['image']);
+    expect((await repo.addPhoto(9, Uint8List(1))).id, 8);
+    await repo.removePhoto(9, 8);
+  });
   group('服务模型解析', () {
     test('Category 解析并兼容空 creator_type', () {
       final category = Category.fromJson(_categoryJson());

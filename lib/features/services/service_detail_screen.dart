@@ -192,6 +192,31 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
         ),
       ),
       const SizedBox(height: 18),
+      if (item.area.isNotEmpty) ...[
+        Text('服务范围：${item.area}'),
+        const SizedBox(height: 16),
+      ],
+      if (item.images.isNotEmpty) ...[
+        Text('作品案例', style: _sectionTitleStyle(scheme)),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 220,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: item.images.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, i) => SizedBox(
+              width: MediaQuery.sizeOf(context).width * .78,
+              child: RemoteOrDataImage(
+                source: item.images[i].image,
+                height: 220,
+                fit: BoxFit.contain,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+      ],
       Text('服务套餐', style: _sectionTitleStyle(scheme)),
       const SizedBox(height: 10),
       for (final pkg in item.packages) ...[

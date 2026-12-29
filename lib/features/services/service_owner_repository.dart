@@ -62,6 +62,21 @@ class ServiceOwnerRepository {
     return asNullableString(data['cover']);
   }
 
+  Future<List<CasePhoto>> gallery(int id) async =>
+      asJsonList((await _auth.authorized('services/$id/images'))['items'])
+          .map(CasePhoto.fromJson)
+          .toList();
+  Future<CasePhoto> addPhoto(int id, Uint8List bytes) async =>
+      CasePhoto.fromJson(
+        await _auth.upload(
+          'services/$id/images',
+          file: MultipartFile(field: 'image', bytes: bytes),
+        ),
+      );
+  Future<void> removePhoto(int id, int photoId) async {
+    await _auth.authorized('services/$id/images/$photoId', method: 'DELETE');
+  }
+
   Future<void> deleteCover(int id) async {
     await _auth.authorized('services/$id/cover', method: 'DELETE');
   }
