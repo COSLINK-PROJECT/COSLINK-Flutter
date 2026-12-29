@@ -412,6 +412,7 @@ class CommunityReportReceipt {
     required this.postId,
     required this.status,
     required this.createdAt,
+    this.category = 'general',
   });
 
   final int id;
@@ -419,6 +420,7 @@ class CommunityReportReceipt {
   final int targetId;
   final int postId;
   final String status;
+  final String category;
   final DateTime? createdAt;
 
   factory CommunityReportReceipt.fromJson(Map<String, dynamic> json) {
@@ -428,6 +430,7 @@ class CommunityReportReceipt {
       targetId: asInt(json['target_id']),
       postId: asInt(json['post_id']),
       status: asString(json['status']),
+      category: asNullableString(json['category']) ?? 'general',
       createdAt: _dateTimeOf(json['created_at']),
     );
   }

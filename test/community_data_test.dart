@@ -2540,6 +2540,20 @@ void main() {
         'reason': '重复举报',
       });
     });
+
+    test('CommunityReportReceipt 解析举报类别（缺省 general，兼容旧响应）', () {
+      final copyright = CommunityReportReceipt.fromJson(const {
+        'id': 78,
+        'target_type': 'post',
+        'target_id': 2,
+        'post_id': 2,
+        'status': 'open',
+        'category': 'copyright',
+        'created_at': '2026-12-29T13:00:00Z',
+      });
+      expect(copyright.category, 'copyright');
+      expect(CommunityReportReceipt.fromJson(const {'id': 1}).category, 'general');
+    });
   });
 
   group('AuthRepository 多文件上传与 401 重放', () {
