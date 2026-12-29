@@ -1,12 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/api_client.dart';
 import '../../core/state/app_scope.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../auth/auth_form.dart';
 import '../bookings/booking_detail_screen.dart';
+import '../community/post_detail_screen.dart';
+import '../notifications/notification_models.dart';
 import '../notifications/notifications_panel.dart';
 import 'chat_screen.dart';
 import 'conversations_panel.dart';
+import 'message_repository.dart';
 
 /// 消息 Tab：通知 / 私信切换；通知面板由通知功能提供，私信面板含会话列表与全屏聊天入口。
 class MessagesScreen extends StatefulWidget {
@@ -21,6 +25,54 @@ class _MessagesScreenState extends State<MessagesScreen> {
   static const String _tabConversations = 'conversations';
 
   String _tab = _tabNotifications;
+
+  /// 通知点击后的跳转：预约详情 / 社区动态详情 / 关注者私信会话。
+  Future<void> _openTarget(NotificationItem item) async {
+    final type = item.targetType;
+    final targetId = item.targetId;
+    if (type == null || targetId == null || targetId <= 0) return;
+    switch (type) {
+      case 'booking':
+        if (!mounted) return;
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => BookingDetailScreen(bookingId: targetId),
+          ),
+        );
+        break;
+      case 'post':
+        if (!mounted) return;
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => PostDetailScreen(postId: targetId),
+          ),
+        );
+        break;
+      case 'user':
+        await _openConversationWith(targetId);
+        break;
+      default:
+        break;
+    }
+  }
+
+  /// 关注通知：与关注者打开（或复用）会话；对方关闭「允许私信」时提示服务端原因。
+  Future<void> _openConversationWith(int peerId) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final repo = MessageRepository(context.auth.repository);
+      final conversation = await repo.create(peerId);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ChatScreen(conversationId: conversation.id),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text(failureMessage(error))));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,15 +122,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
           ),
           const SizedBox(height: 12),
           if (_tab == _tabNotifications)
-            NotificationsPanel(
-              onOpenBooking: (bookingId) {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => BookingDetailScreen(bookingId: bookingId),
-                  ),
-                );
-              },
-            )
+            NotificationsPanel(onOpenTarget: _openTarget)
           else
             ConversationsPanel(
               myUserId: state.user?.id,

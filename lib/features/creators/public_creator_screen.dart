@@ -7,7 +7,11 @@ import '../../core/utils/format.dart';
 import '../../core/utils/json_utils.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../services/rating.dart';
+import '../auth/auth_form.dart';
+import '../messages/chat_screen.dart';
+import '../messages/message_repository.dart';
 import '../services/service_detail_screen.dart';
+import 'follow_repository.dart';
 
 /// 公开创作者主页：深绿 Hero、服务卡、关于我与 TA 的服务，对齐 Android `PublicCreatorScreen`。
 class PublicCreatorScreen extends StatefulWidget {
@@ -25,19 +29,50 @@ class _PublicCreatorScreenState extends State<PublicCreatorScreen> {
   bool _loading = true;
   String? _error;
 
+  bool _started = false;
+  String? _authKey;
+  bool _authPrompt = false;
+
+  /// 关注/私信目标用户（`creator_user_id`）与关注态；未登录访问时后端返回默认值。
+  int _creatorUserId = 0;
+  int _followersCount = 0;
+  bool _followedByMe = false;
+  bool _followBusy = false;
+  bool _messageBusy = false;
+  String? _notice;
+  String? _actionError;
+
   @override
-  void initState() {
-    super.initState();
-    // 首帧后再读 AppScope，避免在 initState 内调用 dependOnInheritedWidgetOfExactType。
-    WidgetsBinding.instance.addPostFrameCallback((_) => _fetch());
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final state = context.auth.state;
+    final key = '${state.signedIn}:${state.user?.id}';
+    if (!_started) {
+      _started = true;
+      _authKey = key;
+      // 首帧后再读 AppScope，避免在 initState 内调用 dependOnInheritedWidgetOfExactType。
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fetch());
+      return;
+    }
+    if (_authKey == key) return;
+    _authKey = key;
+    if (state.signedIn) {
+      _authPrompt = false;
+      _notice = null;
+      _actionError = null;
+    }
+    if (!state.restoring) {
+      // 登录态变化后重新拉取主页，刷新 followed_by_me / 粉丝数。
+      _fetch();
+    }
   }
 
   Future<void> _fetch() async {
     if (!mounted) return;
-    final transport = context.auth.repository.transport;
     try {
-      final data = dataOf(
-        await transport.request('GET', 'creators/${widget.creatorId}'),
+      // 可选登录：未登录匿名读取；已登录带令牌以返回 followed_by_me。
+      final data = await context.auth.repository.optional(
+        'creators/${widget.creatorId}',
       );
       final creator = Creator.fromJson(data);
       final services = asJsonList(data['services'])
@@ -47,6 +82,9 @@ class _PublicCreatorScreenState extends State<PublicCreatorScreen> {
       setState(() {
         _creator = creator;
         _services = services;
+        _creatorUserId = asPositiveIntOrNull(data['creator_user_id']) ?? 0;
+        _followersCount = asPositiveIntOrNull(data['followers_count']) ?? 0;
+        _followedByMe = asBool(data['followed_by_me']);
         _loading = false;
         _error = null;
       });
@@ -65,6 +103,74 @@ class _PublicCreatorScreenState extends State<PublicCreatorScreen> {
     }
   }
 
+  bool _requireAuth(String prompt) {
+    final state = context.auth.state;
+    if (state.signedIn && state.user != null) return true;
+    setState(() {
+      _actionError = null;
+      _notice = prompt;
+      _authPrompt = true;
+    });
+    return false;
+  }
+
+  Future<void> _toggleFollow() async {
+    if (_followBusy || _creatorUserId <= 0) return;
+    if (!_requireAuth('登录后才能关注创作者')) return;
+    final wasFollowing = _followedByMe;
+    setState(() {
+      _followBusy = true;
+      _notice = null;
+      _actionError = null;
+    });
+    try {
+      final repo = FollowRepository(context.auth.repository);
+      final result = wasFollowing
+          ? await repo.unfollow(_creatorUserId)
+          : await repo.follow(_creatorUserId);
+      if (!mounted) return;
+      setState(() {
+        _followedByMe = result.following;
+        _followersCount = result.followersCount;
+        _followBusy = false;
+        _notice = result.following ? '已关注，对方会收到关注通知' : '已取消关注';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _followBusy = false;
+        _actionError = failureMessage(error);
+      });
+    }
+  }
+
+  Future<void> _messageCreator() async {
+    if (_messageBusy || _creatorUserId <= 0) return;
+    if (!_requireAuth('登录后才能给创作者发私信')) return;
+    setState(() {
+      _messageBusy = true;
+      _notice = null;
+      _actionError = null;
+    });
+    try {
+      final repo = MessageRepository(context.auth.repository);
+      final conversation = await repo.create(_creatorUserId);
+      if (!mounted) return;
+      setState(() => _messageBusy = false);
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ChatScreen(conversationId: conversation.id),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _messageBusy = false;
+        _actionError = failureMessage(error);
+      });
+    }
+  }
+
   void _retry() {
     if (_loading) return;
     setState(() {
@@ -78,6 +184,96 @@ class _PublicCreatorScreenState extends State<PublicCreatorScreen> {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => ServiceDetailScreen(serviceId: serviceId),
+      ),
+    );
+  }
+
+  Widget _buildActions(ColorScheme scheme) {
+    final myId = context.auth.state.user?.id;
+    final isSelf = myId != null && myId == _creatorUserId;
+    final noticeStyle = TextStyle(
+      color: scheme.onSurfaceVariant,
+      fontSize: 12.5,
+      height: 1.45,
+    );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (isSelf)
+            Text('这是你的公开主页，其他用户可在这里关注你或给你发私信。', style: noticeStyle)
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: _followBusy ? null : _toggleFollow,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(46),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: Text(
+                      _followBusy ? '处理中…' : (_followedByMe ? '已关注' : '+ 关注'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _messageBusy ? null : _messageCreator,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(46),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: Text(_messageBusy ? '正在打开…' : '私信 TA'),
+                  ),
+                ),
+              ],
+            ),
+          if (!isSelf && (_followersCount > 0 || _followedByMe)) ...[
+            const SizedBox(height: 8),
+            Text(
+              '$_followersCount 人关注${_followedByMe ? ' · 你已关注' : ''}',
+              style: noticeStyle,
+            ),
+          ],
+          if (_notice != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _notice!,
+              style: TextStyle(
+                color: scheme.primary,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                height: 1.45,
+              ),
+            ),
+          ],
+          if (_actionError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _actionError!,
+              style: TextStyle(
+                color: scheme.error,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                height: 1.45,
+              ),
+            ),
+          ],
+          if (_authPrompt) ...[const SizedBox(height: 12), const AuthForm()],
+        ],
       ),
     );
   }
@@ -181,6 +377,10 @@ class _PublicCreatorScreenState extends State<PublicCreatorScreen> {
           ),
         ),
       );
+      if (_creatorUserId > 0) {
+        children.add(const SizedBox(height: 14));
+        children.add(_buildActions(scheme));
+      }
       children.add(const SizedBox(height: 14));
       children.add(
         Container(

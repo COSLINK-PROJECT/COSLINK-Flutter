@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
@@ -6,11 +8,13 @@ import '../../core/utils/format.dart';
 import 'notification_models.dart';
 import 'notification_repository.dart';
 
-/// 消息页中的通知面板，数据与 PHP NotificationController 的 GET / POST read 一一对应。
+/// 消息页中的通知面板：数据与 PHP NotificationController 的 GET / POST read 一一对应。
+/// 支持 全部 / 互动 / 预约 / 系统 分类过滤、分类未读角标、单条已读后按目标跳转。
 class NotificationsPanel extends StatefulWidget {
-  const NotificationsPanel({super.key, required this.onOpenBooking});
+  const NotificationsPanel({super.key, required this.onOpenTarget});
 
-  final ValueChanged<int> onOpenBooking;
+  /// 点击带跳转目标（booking/post/user）的通知时回调；面板在标为已读后调用。
+  final Future<void> Function(NotificationItem item) onOpenTarget;
 
   @override
   State<NotificationsPanel> createState() => _NotificationsPanelState();
@@ -23,6 +27,13 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
   int _unread = 0;
   int _total = 0;
   int _page = 1;
+  String _category = notificationCategoryAll;
+  Map<String, int> _unreadCounts = const <String, int>{
+    notificationCategoryAll: 0,
+    notificationCategoryInteraction: 0,
+    notificationCategoryBooking: 0,
+    notificationCategorySystem: 0,
+  };
   bool _loadingMore = false;
   bool _markingAll = false;
   int? _markingId;
@@ -56,6 +67,13 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
     _unread = 0;
     _total = 0;
     _page = 1;
+    _category = notificationCategoryAll;
+    _unreadCounts = const <String, int>{
+      notificationCategoryAll: 0,
+      notificationCategoryInteraction: 0,
+      notificationCategoryBooking: 0,
+      notificationCategorySystem: 0,
+    };
     _loadingMore = false;
     _markingAll = false;
     _markingId = null;
@@ -65,6 +83,7 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
 
   Future<void> _loadFirst() async {
     final reload = ++_reload;
+    final category = _category;
     setState(() {
       _error = null;
       _notice = null;
@@ -74,12 +93,13 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
       _markingId = null;
     });
     try {
-      final result = await _repo.list(page: 1);
+      final result = await _repo.list(page: 1, category: category);
       if (!mounted || reload != _reload) return;
       setState(() {
         _items = result.items;
         _unread = result.unread;
         _total = result.total;
+        _unreadCounts = result.unreadCounts;
         _page = 1;
       });
     } catch (error) {
@@ -92,17 +112,19 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
     if (_loadingMore || _items == null) return;
     final next = _page + 1;
     final reload = _reload;
+    final category = _category;
     setState(() {
       _loadingMore = true;
       _error = null;
     });
     try {
-      final result = await _repo.list(page: next);
+      final result = await _repo.list(page: next, category: category);
       if (!mounted || reload != _reload) return;
       setState(() {
         _items = <NotificationItem>[...?_items, ...result.items];
         _unread = result.unread;
         _total = result.total;
+        _unreadCounts = result.unreadCounts;
         _page = next;
         _loadingMore = false;
       });
@@ -115,6 +137,15 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
     }
   }
 
+  void _selectCategory(String category) {
+    if (category == _category) return;
+    setState(() {
+      _category = category;
+      _notice = null;
+    });
+    unawaited(_loadFirst());
+  }
+
   Future<void> _markAll() async {
     if (_markingAll || _unread == 0) return;
     final reload = _reload;
@@ -124,10 +155,11 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
       _notice = null;
     });
     try {
-      final left = await _repo.readAll();
+      final receipt = await _repo.readAll();
       if (!mounted || reload != _reload) return;
       setState(() {
-        _unread = left;
+        _unread = receipt.unread;
+        _unreadCounts = receipt.unreadCounts;
         _items = _items
             ?.map(
               (item) => item.copyWith(
@@ -150,9 +182,9 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
 
   Future<void> _open(NotificationItem item) async {
     if (_markingId != null || _markingAll) return;
-    final bookingId = item.bookingId;
+    final navigable = item.hasNavigableTarget;
     if (item.read) {
-      if (bookingId != null) widget.onOpenBooking(bookingId);
+      if (navigable) await widget.onOpenTarget(item);
       return;
     }
     final reload = _reload;
@@ -162,10 +194,11 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
       _notice = null;
     });
     try {
-      final left = await _repo.readIds(<int>[item.id]);
+      final receipt = await _repo.readIds(<int>[item.id]);
       if (mounted && reload == _reload) {
         setState(() {
-          _unread = left;
+          _unread = receipt.unread;
+          _unreadCounts = receipt.unreadCounts;
           _items = _items
               ?.map(
                 (it) => it.id == item.id
@@ -184,8 +217,8 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
         setState(() => _markingId = null);
       }
     }
-    if (!mounted) return;
-    if (bookingId != null) widget.onOpenBooking(bookingId);
+    if (!mounted || reload != _reload) return;
+    if (navigable) await widget.onOpenTarget(item);
   }
 
   @override
@@ -196,6 +229,8 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildHeader(scheme),
+        const SizedBox(height: 10),
+        _buildCategoryChips(scheme),
         if (_notice != null) ...[
           const SizedBox(height: 10),
           Text(
@@ -232,6 +267,11 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
 
   Widget _buildHeader(ColorScheme scheme) {
     final items = _items;
+    final subtitle = items == null
+        ? '正在同步通知…'
+        : _category == notificationCategoryAll
+        ? '$_unread 条未读 · 共 $_total 条'
+        : '$_unread 条未读 · ${notificationCategoryLabel(_category)} $_total 条';
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -249,7 +289,7 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '预约与服务通知',
+                      '通知中心',
                       style: TextStyle(
                         color: scheme.onSurface,
                         fontSize: 16,
@@ -258,7 +298,7 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      items == null ? '正在同步通知…' : '$_unread 条未读 · 共 $_total 条',
+                      subtitle,
                       style: TextStyle(
                         color: scheme.onSurfaceVariant,
                         fontSize: 12,
@@ -288,6 +328,29 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
     );
   }
 
+  Widget _buildCategoryChips(ColorScheme scheme) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (
+            var index = 0;
+            index < notificationCategories.length;
+            index++
+          ) ...[
+            if (index > 0) const SizedBox(width: 8),
+            _CategoryChip(
+              label: notificationCategoryLabel(notificationCategories[index]),
+              count: _unreadCounts[notificationCategories[index]] ?? 0,
+              selected: _category == notificationCategories[index],
+              onTap: () => _selectCategory(notificationCategories[index]),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   List<Widget> _buildLoading(ColorScheme scheme) {
     return [
       const LinearProgressIndicator(),
@@ -300,6 +363,7 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
   }
 
   Widget _buildEmpty(ColorScheme scheme) {
+    final isAll = _category == notificationCategoryAll;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -312,7 +376,7 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '暂无通知',
+            isAll ? '暂无通知' : '「${notificationCategoryLabel(_category)}」暂无通知',
             style: TextStyle(
               color: scheme.onSurface,
               fontSize: 16,
@@ -321,7 +385,7 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
           ),
           const SizedBox(height: 6),
           Text(
-            '预约状态变化、争议处理和服务审核结果会出现在这里。',
+            isAll ? '预约状态、评论点赞关注、系统与举报处理通知会出现在这里。' : '切换其他分类，或稍后再回来看看。',
             style: TextStyle(
               color: scheme.onSurfaceVariant,
               fontSize: 12.5,
@@ -365,6 +429,56 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
   }
 }
 
+class _CategoryChip extends StatelessWidget {
+  const _CategoryChip({
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return FilterChip(
+      selected: selected,
+      onSelected: (_) => onTap(),
+      showCheckmark: false,
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label),
+          if (count > 0) ...[
+            const SizedBox(width: 5),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: selected
+                    ? scheme.onPrimary.withAlpha(46)
+                    : scheme.error.withAlpha(30),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                count > 99 ? '99+' : '$count',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? scheme.onPrimary : scheme.error,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _NotificationCard extends StatelessWidget {
   const _NotificationCard({
     required this.item,
@@ -389,6 +503,8 @@ class _NotificationCard extends StatelessWidget {
       fontSize: 12,
       fontWeight: FontWeight.w600,
     );
+    final hint = item.targetHint;
+    final actor = item.actor;
     return Material(
       color: background,
       clipBehavior: Clip.antiAlias,
@@ -446,13 +562,42 @@ class _NotificationCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 7),
-              Text(
-                hasTitle ? item.title : '通知',
-                style: TextStyle(
-                  color: titleColor,
-                  fontSize: 16,
-                  fontWeight: item.read ? FontWeight.w500 : FontWeight.w700,
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (actor != null) ...[
+                    Container(
+                      width: 26,
+                      height: 26,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: scheme.primary.withAlpha(36),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        actor.initial,
+                        style: TextStyle(
+                          color: scheme.primary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: Text(
+                      hasTitle ? item.title : '通知',
+                      style: TextStyle(
+                        color: titleColor,
+                        fontSize: 16,
+                        fontWeight: item.read
+                            ? FontWeight.w500
+                            : FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               if (item.body.trim().isNotEmpty) ...[
                 const SizedBox(height: 7),
@@ -465,9 +610,9 @@ class _NotificationCard extends StatelessWidget {
                   ),
                 ),
               ],
-              if (item.bookingId != null) ...[
+              if (hint.isNotEmpty) ...[
                 const SizedBox(height: 7),
-                Text(marking ? '正在打开…' : '查看预约详情  ›', style: hintStyle),
+                Text(marking ? '正在打开…' : hint, style: hintStyle),
               ] else if (!item.read && marking) ...[
                 const SizedBox(height: 7),
                 Text('正在标为已读…', style: hintStyle),
