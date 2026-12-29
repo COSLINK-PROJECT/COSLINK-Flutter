@@ -1,6 +1,7 @@
 import '../api/api_client.dart';
 import '../models/user.dart';
 import '../utils/json_utils.dart';
+import 'device_headers.dart';
 import 'session_store.dart';
 
 class _Session {
@@ -33,41 +34,144 @@ class AuthRepository {
     return me();
   }
 
-  Future<bool> sendCode(String email) async {
+  /// 发送六位验证码：含 `@` 走邮箱，否则按手机号走短信；10 分钟有效。
+  Future<bool> sendCode(String target) async {
+    final phone = !target.contains('@');
     final data = await _public(
       'POST',
-      'auth/email/send',
-      body: {'email': email},
+      phone ? 'auth/sms/send' : 'auth/email/send',
+      body: phone ? {'phone': target.trim()} : {'email': target.trim()},
     );
     return (data['delivery'] ?? '').toString() == 'file';
   }
 
-  Future<User> login(String email, String password) async {
+  /// 密码登录：identifier 为邮箱或 11 位手机号，服务端按类型校验。
+  Future<User> login(String identifier, String password) async {
+    final target = identifier.trim();
     final data = await _public(
       'POST',
       'auth/login',
-      body: {'email': email, 'password': password},
+      body: target.contains('@')
+          ? {'email': target, 'password': password}
+          : {'phone': target, 'password': password},
+      headers: deviceHeaders(),
     );
     return _applyAuth(data);
   }
 
+  /// 验证码登录：手机号提交 sms_code，邮箱提交 code。
+  Future<User> loginWithCode(String target, String code) async {
+    final value = target.trim();
+    final phone = !value.contains('@');
+    final data = await _public(
+      'POST',
+      'auth/login',
+      body: phone
+          ? {'phone': value, 'sms_code': code.trim()}
+          : {'email': value, 'code': code.trim()},
+      headers: deviceHeaders(),
+    );
+    return _applyAuth(data);
+  }
+
+  /// 注册：email 与 phone 二选一；邮箱提交 code，手机号提交 sms_code。
   Future<User> register({
-    required String email,
+    String? email,
+    String? phone,
     required String password,
     required String nickname,
     required String code,
   }) async {
+    final mail = (email ?? '').trim();
+    final mobile = (phone ?? '').trim();
+    if (mail.isNotEmpty && mobile.isNotEmpty) {
+      throw const ApiException('请只使用邮箱或手机号注册');
+    }
+    if (mail.isEmpty && mobile.isEmpty) {
+      throw const ApiException('请填写邮箱或手机号');
+    }
     final data = await _public(
       'POST',
       'auth/register',
-      body: {
-        'email': email,
-        'password': password,
-        'nickname': nickname,
-        'code': code,
-      },
+      body: mobile.isNotEmpty
+          ? {
+              'phone': mobile,
+              'password': password,
+              'nickname': nickname.trim(),
+              'sms_code': code.trim(),
+            }
+          : {
+              'email': mail,
+              'password': password,
+              'nickname': nickname.trim(),
+              'code': code.trim(),
+            },
+      headers: deviceHeaders(),
     );
     return _applyAuth(data);
+  }
+
+  /// 重置密码：手机号/邮箱 + 验证码 + 新密码；服务端成功后撤销全部会话。
+  Future<void> resetPassword(
+    String target,
+    String code,
+    String password,
+  ) async {
+    final value = target.trim();
+    final phone = !value.contains('@');
+    await _public(
+      'POST',
+      'auth/password/reset',
+      body: phone
+          ? {'phone': value, 'sms_code': code.trim(), 'password': password}
+          : {'email': value, 'code': code.trim(), 'password': password},
+    );
+  }
+
+  /// 当前账号的有效登录设备；当前设备由服务端标记 current=true。
+  Future<List<Map<String, dynamic>>> sessions() async {
+    final data = await authorized('auth/sessions');
+    final raw = data['items'];
+    if (raw is! List) throw const ApiException('服务返回的数据异常，请稍后重试');
+    return raw
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList(growable: false);
+  }
+
+  /// 撤销指定设备；当前设备需使用退出登录。
+  Future<void> revokeSession(String id) async {
+    await authorized(
+      'auth/sessions/${Uri.encodeComponent(id)}',
+      method: 'DELETE',
+    );
+  }
+
+  /// 读取隐私设置：allow_messages（是否允许他人发起新私信）、show_city（主页是否展示个人城市）。
+  Future<Map<String, dynamic>> privacy() => authorized('users/privacy');
+
+  Future<Map<String, dynamic>> savePrivacy({
+    required bool allowMessages,
+    required bool showCity,
+  }) => authorized(
+    'users/privacy',
+    method: 'PUT',
+    body: {'allow_messages': allowMessages, 'show_city': showCity},
+  );
+
+  /// 注销账号：密码二次确认；成功后服务端撤销全部会话并匿名化资料，本地同步清除。
+  Future<void> deactivate(String password) async {
+    final active = _session;
+    if (active == null) throw const ApiException('请重新登录', status: 401);
+    await _withAccess(
+      (access) => transport.request(
+        'POST',
+        'auth/deactivate',
+        body: {'password': password},
+        bearer: access,
+      ),
+    );
+    await _clear(active);
   }
 
   Future<User> me() async {
@@ -177,8 +281,14 @@ class AuthRepository {
     String method,
     String path, {
     Map<String, dynamic>? body,
+    Map<String, String> headers = const {},
   }) async {
-    final envelope = await transport.request(method, path, body: body);
+    final envelope = await transport.request(
+      method,
+      path,
+      body: body,
+      headers: headers,
+    );
     return dataOf(envelope);
   }
 
@@ -253,6 +363,7 @@ class AuthRepository {
         'POST',
         'auth/refresh',
         body: {'refresh_token': original.refresh},
+        headers: deviceHeaders(),
       );
       final next = _tokensFrom(dataOf(envelope));
       if (!identical(_session, active)) {

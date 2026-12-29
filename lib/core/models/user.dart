@@ -5,8 +5,9 @@ class User {
   const User({
     required this.id,
     required this.nickname,
-    required this.email,
+    this.email = '',
     required this.roles,
+    this.phone = '',
     this.city = '',
     this.bio = '',
     this.avatar,
@@ -15,6 +16,12 @@ class User {
   final int id;
   final String nickname;
   final String email;
+
+  /// 手机号；邮箱注册账号为 null 时解析为空串。
+  final String phone;
+
+  /// 账号主标识：优先邮箱，其次手机号。
+  String get accountLabel => email.trim().isNotEmpty ? email.trim() : phone.trim();
   final List<String> roles;
   final String city;
   final String bio;
@@ -33,6 +40,7 @@ class User {
       id: asInt(json['id']),
       nickname: asString(json['nickname'], fallback: 'COSLINK 用户'),
       email: asString(json['email']),
+      phone: asString(json['phone']),
       roles: roles,
       city: asString(json['city']),
       bio: asString(json['bio']),
