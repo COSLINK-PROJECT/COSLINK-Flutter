@@ -10,6 +10,9 @@ import '../../shared/widgets/photo_picker.dart';
 import '../../shared/widgets/state_views.dart';
 import '../auth/auth_form.dart';
 import '../bookings/bookings_screen.dart';
+import '../community/blocked_users_screen.dart';
+import '../community/favorites_screen.dart';
+import '../community/user_profile_screen.dart';
 import '../creators/creator_screen.dart';
 import '../exhibitions/my_exhibitions_screen.dart';
 import '../products/favorite_products_screen.dart';
@@ -117,6 +120,21 @@ class ProfileScreen extends StatelessWidget {
               icon: Icons.favorite_border_rounded,
               label: '我的收藏',
               onTap: () => _open(context, const FavoriteProductsScreen()),
+            ),
+            _MenuItem(
+              icon: Icons.account_circle_outlined,
+              label: '我的社区主页',
+              onTap: () => _open(context, UserProfileScreen(userId: user.id)),
+            ),
+            _MenuItem(
+              icon: Icons.bookmark_outline_rounded,
+              label: '社区收藏',
+              onTap: () => _open(context, const FavoritesScreen()),
+            ),
+            _MenuItem(
+              icon: Icons.block_rounded,
+              label: '黑名单',
+              onTap: () => _open(context, const BlockedUsersScreen()),
             ),
             _MenuItem(
               icon: Icons.settings_outlined,

@@ -902,7 +902,7 @@ void main() {
       expect(find.text('发布摄影日常与创作灵感，点赞、评论，也可以把不合适的内容交给管理员审核。'), findsOneWidget);
       expect(find.text('登录后发布动态'), findsOneWidget);
       expect(find.text('游客可匿名浏览公开动态'), findsOneWidget);
-      expect(find.text('最新动态 · 共 1 条'), findsOneWidget);
+      expect(find.text('推荐动态 · 共 1 条'), findsOneWidget);
       expect(find.text('周末去拍了一组城市夜景'), findsOneWidget);
       expect(find.text('查看详情'), findsOneWidget);
 
@@ -944,10 +944,10 @@ void main() {
       await tester.tap(find.byTooltip('返回'));
       await tester.pumpAndSettle();
       expect(find.text('社区'), findsOneWidget);
-      expect(find.text('最新动态 · 共 1 条'), findsOneWidget);
+      expect(find.text('推荐动态 · 共 1 条'), findsOneWidget);
       expect(
         backend.transport.requests
-            .where((r) => r.method == 'GET' && r.path == 'community/posts')
+            .where((r) => r.method == 'GET' && r.path == 'community/feed')
             .length,
         2,
       );
@@ -962,9 +962,9 @@ void main() {
       await tester.pumpWidget(_communityApp(auth));
       await tester.pumpAndSettle();
 
-      expect(find.text('最新动态'), findsOneWidget);
-      expect(find.text('我的动态'), findsOneWidget);
-      expect(find.text('最新动态 · 共 1 条'), findsOneWidget);
+      expect(find.text('最新'), findsOneWidget);
+      expect(find.text('我的'), findsOneWidget);
+      expect(find.text('推荐动态 · 共 1 条'), findsOneWidget);
       expect(find.text('发布动态'), findsOneWidget);
 
       await tester.tap(find.text('发布动态'));
@@ -996,7 +996,7 @@ void main() {
       await tester.tap(find.byTooltip('返回'));
       await tester.pumpAndSettle();
       expect(find.text('社区'), findsOneWidget);
-      expect(find.text('最新动态 · 共 2 条'), findsOneWidget);
+      expect(find.text('推荐动态 · 共 2 条'), findsOneWidget);
       expect(find.text('新动态'), findsOneWidget);
       expect(find.text('发布动态'), findsOneWidget);
     });
@@ -1221,7 +1221,9 @@ class _FakeCommunityBackend {
     final method = request.method;
     if (path == 'auth/login') return _loginResponse();
     if (path == 'users/profile') return envelope(_userJson());
-    if (method == 'GET' && path == 'community/posts') {
+    if (path == 'community/topics') return envelope({'items': []});
+    if (method == 'GET' &&
+        (path == 'community/posts' || path == 'community/feed')) {
       return envelope({'total': posts.length, 'items': posts});
     }
     if (method == 'GET' && path == 'community/mine') {

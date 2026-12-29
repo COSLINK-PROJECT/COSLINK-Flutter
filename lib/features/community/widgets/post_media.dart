@@ -50,8 +50,9 @@ class PostMedia extends StatelessWidget {
     final images = _images;
     if (images.isEmpty) {
       final legacy = post.image;
-      if (legacy == null || legacy.trim().isEmpty)
+      if (legacy == null || legacy.trim().isEmpty) {
         return const SizedBox.shrink();
+      }
       return _SingleImage(
         source: legacy,
         detail: detail,

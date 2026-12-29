@@ -1,6 +1,6 @@
 # COSLINK-Flutter
 
-COSLINK 的 Flutter 移动端客户端（Android 优先），由原 Kotlin/Jetpack Compose 客户端迁移而来。当前版本覆盖账号、个人资料、创作者入驻、服务市场、创作者服务管理、档期、预约与评价、通知、私信、社区完整读写与外观主题，并保留液态玻璃五栏导航与独立详情页路由。
+COSLINK 的 Flutter 移动端客户端（Android 优先），由原 Kotlin/Jetpack Compose 客户端迁移而来。当前版本覆盖账号、个人资料、创作者入驻、服务市场、创作者服务管理、档期、预约与评价、通知、私信、社区 2.5（推荐/关注/多图/视频/话题/关联创作者/收藏/回复/拉黑/用户主页）与外观主题，并保留液态玻璃五栏导航与独立详情页路由。
 
 ## 功能清单
 
@@ -19,7 +19,7 @@ COSLINK 的 Flutter 移动端客户端（Android 优先），由原 Kotlin/Jetpa
 | 通知 | 通知中心：全部 / 互动 / 预约 / 系统分类与分类未读角标、未读总数、单品/全部标为已读、分页、刷新；点击先标已读再按目标跳转：预约详情、社区动态详情、关注者私信（关注通知）；互动/系统/举报处理等服务端原因原样展示 | `GET /notifications?page=&category=`、`POST /notifications/read` |
 | 私信 | 会话列表（未读汇总、99+ 徽标、最后消息预览含「[图片]」、分页、实时刷新）；全屏聊天：图片消息（相册选图、可选说明、私有接口按成员权限读取、点击放大）、文本 1–2000 码点、`before_id` 加载更早、已读状态（自己最新消息显示已读/未读，`through_id` 分段回执，仅会话在前台时提交）、WebSocket 实时推送 + REST 补偿 + 断线回退轮询 | `GET /conversations`、`POST /conversations`、`GET/POST /conversations/{id}/messages`、`GET /conversations/{id}/messages/{messageId}/image`、`POST /conversations/{id}/read`、`WS /ws` |
 | 关注与私信入口 | 公开创作者主页展示粉丝数与关注态，支持关注/取消关注（登录后操作，游客展开内嵌登录卡片，幂等）、「私信 TA」创建或复用会话进入聊天；对端关闭私信时提示服务端原因 | `GET /creators/{id}`、`POST/DELETE /users/{id}/follow`、`POST /conversations` |
-| 社区 | 游客匿名浏览「最新动态」，登录后「我的动态」（含 hidden/removed 状态）；发布文字+单图（本地压缩 JPEG）；详情：点赞/取消、评论、删除动态/评论（作者权限确认）、举报动态/评论（422/409 保留弹窗说明）、返回自动刷新 | `GET /community/posts`、`GET /community/posts/{id}`、`GET /community/posts/{id}/comments`、`GET /community/mine`、`POST/DELETE /community/posts/{id}`、`POST/DELETE /community/posts/{id}/like`、`POST /community/posts/{id}/comments`、`DELETE /community/comments/{id}`、`POST /community/reports` |
+| 社区 | 推荐/最新/关注/我的四栏与话题筛选；发布与编辑五种类型（图文/视频/作品展示/服务动态/活动）：标题、正文、话题（≤5）、关联创作者（≤5）、0–9 图（`images[]`）或 1 个视频（选择视频+可选封面，≤20MB；`video_player` 内嵌播放）；详情：关注/取消、点赞、收藏、回复/删除评论、编辑/删除动态、拉黑/解除、版权投诉（`category=copyright`）、关联创作者跳转；用户主页（作品、粉丝/关注数、关注/拉黑）、我的收藏、黑名单；游客只读并在操作处内嵌登录 | `GET /community/posts\|feed\|following\|mine\|favorites\|blocks\|topics\|creators`、`GET /community/posts/{id}`、`GET /community/users/{id}`、`GET /community/users/{id}/posts`、`POST /community/posts`、`PUT/DELETE /community/posts/{id}`、`POST/DELETE /community/posts/{id}/like\|favorite`、`POST /community/posts/{id}/creators`、`POST/DELETE /community/users/{id}/block`、`POST/DELETE /users/{id}/follow`、评论与举报接口 |
 
 商品市场与服务市场分开，商品和漫展均通过首页进入，不新增底栏。
 首页 → 漫展日历：按城市、时间浏览，查看地点、地图、主办方和官方链接。登录后可收藏、提交和编辑；我的 → 我的漫展可查看审核结果和收藏。用户提交通过审核后仍标为「用户提交」。需要后端迁移 `011_exhibitions.sql`。
@@ -67,10 +67,11 @@ android/app/src/main/kotlin/.../MainActivity.kt
 - **幂等**：创建预约与每个预约状态动作都生成 `Idempotency-Key`。表单/选择变化时轮换；同参数重试、401 重放复用同一键；409/404 后清除该动作键并刷新详情。创建预约 409 时刷新公开档期。
 - **通知**：`NotificationPage` 解析 `unread_counts` 与 `category`，`NotificationItem` 兼容旧响应的 `booking_id` 跳转兜底并携带 `actor`/`target_type`/`target_id`。分类切换会重新拉取第一页；已读回执返回 `{updated, unread, unread_counts}`，面板据此同步总未读与分类角标。标签保留社区/漫展/评价已有映射（`community_like` 社区点赞、`community_comment` 社区评论、`follow` 新增关注、`booking_reviewed` 收到评价、`review_moderation` 评价处理）。
 - **对话**：聊天页前台（`resumed`）优先使用 `InboxEvents`（WebSocket 只读提示，握手带 Bearer 令牌，断线指数退避重连，前台每 15 秒触发补偿），收到 `message.received`/`message.read`/`conversation.updated` 后通过 REST 拉取最新一页并按 id 去重升序合并；WebSocket 不可用或断线时仍每 6 秒短轮询，聊天页轮询节流为连接正常时每 60 秒兜底一次；上滑/按钮用 `before_id` 加载更早；仅当对方最新消息 id 大于已回执值且会话在前台时调用 `/read`（携带 `through_id`）；轮询失败静默，手动刷新/发送失败展示错误。WebSocket 地址默认由 API 地址推导（http→ws 同主机 `:8081/ws`），真机/反代可用 `--dart-define=COSLINK_WS_URL=ws://host/ws` 覆盖；关闭实时服务不影响消息与通知可用性。
-- **图片消息**：选图复用 `PhotoPicker`（本地压缩 JPEG ≤2MB），发送走 multipart `body` + `image`；历史/摘要不携带图片数据，仅返回 `type=image` 与可选说明文字；聊天页通过 `GET /conversations/{id}/messages/{messageId}/image` 按成员权限拉取 `data:image/jpeg;base64,...` 后本地解码显示，不构造公开 URL；图片消息可单独发送或附带说明文字。
+- **图片**：接口返回的封面/社区图是 `data:image/jpeg;base64,...`（新图存私有对象文件，旧图兼容 BLOB），头像字段为 base64；选图经 Android 原生压缩为 JPEG（最长边 1800、≤2MB），上传为 multipart（`avatar` / `evidence` / `image` / 社区 `images[]`）。调试构建或 `--dart-define=COSLINK_DEBUG_SAMPLES=true` 时提供「调试示例图」与「调试示例视频」（`assets/sample.jpg`、`assets/sample_video.mp4`，供 APKSim 无系统相册场景）。
 - **关注与私信**：公开创作者主页使用 `optional()` 读取，登录时带令牌返回 `followed_by_me`；关注/取消关注调用幂等接口并以响应更新关注态与粉丝数；登录态变化后自动重拉主页；游客点击关注/私信会展开内嵌 `AuthForm`，登录成功后收起并刷新。
-- **社区**：游客只读，登录写入；未登录点赞/评论/举报不发请求，而是在操作区展开内嵌 `AuthForm`，登录成功后自动重拉帖子与评论（刷新 `liked_by_me`/`is_mine`/`can_delete`）；举报 422/409 保留弹窗展示服务端原因；删除帖子/评论后同步计数并刷新列表。
-- **图片**：接口返回的封面/社区图是 `data:image/jpeg;base64,...`，头像字段是原始 base64；选图经 Android 原生压缩为 JPEG（最长边 1800、≤2MB），上传为 multipart（`avatar` / `evidence` / `image`）。私信图片由服务端重编码为最长边 1280 的 JPEG 并私有存储，客户端只通过会话成员接口按消息 id 读取。调试构建或 `--dart-define=COSLINK_DEBUG_SAMPLES=true` 时，选图按钮旁出现「调试示例图」（`assets/sample.jpg`，为 APKSim 无系统相册场景准备）。
+- **社区 2.5**：游客只读（仅推荐/最新），登录写入；关注、我的、收藏、拉黑等操作未登录时展开内嵌 `AuthForm`，登录成功后自动重拉；举报弹窗支持「版权投诉」（`category=copyright`）与普通举报，422/409 保留弹窗展示服务端原因；回复统一挂在根评论下并显示「回复 @昵称」，删除父评论按 `removed_ids` 级联移出；拉黑后隐藏作者内容并禁止互动，黑名单页可解除；列表刷新/分页/滚动位置保持；内容只由客户端提交正文、图片与视频，不支持外链贴图。
+- **图片**：接口返回的封面/社区图是 `data:image/jpeg;base64,...`（新图存私有对象文件，旧图兼容 BLOB），头像字段为 base64；选图经 Android 原生压缩为 JPEG（最长边 1800、≤2MB），上传为 multipart（`avatar` / `evidence` / `image` / 社区 `images[]`）。调试构建或 `--dart-define=COSLINK_DEBUG_SAMPLES=true` 时提供「调试示例图」与「调试示例视频」（`assets/sample.jpg`、`assets/sample_video.mp4`，供 APKSim 无系统相册场景）。
+- **媒体与视频**：图片仍以 JPEG Data URL 返回，多图以 `media[]` 展示九宫格并支持全屏缩放；视频为 `GET /community/media/{id}`（Range 流），详情页用 `video_player` 内嵌播放并显示封面/时长，播放失败保留封面提示；发布时多图走 `images[]`、视频走 `video` + 可选 `cover`。`assets/sample_video.mp4` 仅用于调试示例视频。
 - **外观**：设置页可选跟随系统/浅色/深色，持久化到本地偏好；所有新页面使用 `Theme.of(context).colorScheme`，品牌深绿渐变卡片在亮暗主题下均保持可读。
 
 ## 本地开发与运行
@@ -151,7 +152,7 @@ PUB_HOSTED_URL=https://pub.flutter-io.cn \
 
 1. 商品与漫展模块已接入；商品交易通过站内私信协商，不含支付或物流。
 2. 聊天的「加载更早」不保留滚动锚点（与原 Android 行为一致）；轮询失败静默，手动刷新才显示错误。
-3. 关注等需求文档内但原客户端未实现的功能不在本次迁移范围；服务评价提交/展示/收到评价、收藏与找创作者已接入（见上表）。
+3. 社区 2.5：`media` 图片/封面与视频以私有 `runtime/community/{images,videos}/` 存储（非云对象存储，多节点需共享目录）；视频 ≤20MB 且仅 MP4/MOV/WebM，本地 PHP 需调高上传限制；视频播放依赖 `video_player`，APKSim 未逐项手验播放；关注沿用 `/users/{id}/follow`。服务评价、服务收藏、找创作者等见上表。
 4. 未实现 Flutter 端线上热更新；开发期可用热重载，正式发布遵循应用商店规则。
 5. 无在线支付；预约、争议裁决（管理后台）与通知流程与原版本一致。
 6. 本次 2.2/2.3/2.4 评价扩展（编辑创作者资料、服务范围与案例图、服务收藏、找创作者、评价展示与全部评价页）已通过 Flutter 单元/模型测试与 PHP `tests/workflow.php` 真实接口回归验证，尚未在 APKSim 逐项手工点验；APKSim 旧记录仅覆盖迁移前的页面流程。

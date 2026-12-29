@@ -2,18 +2,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/models/community_models.dart';
+import '../../core/models/creator_models.dart' show creatorRoleLabel;
 import '../../core/state/app_scope.dart';
-import '../../core/theme/coslink_theme.dart';
-import '../../core/utils/format.dart';
-import '../../shared/widgets/author_avatar.dart';
-import '../../shared/widgets/data_image.dart';
 import '../../shared/widgets/detail_scaffold.dart';
-import '../../shared/widgets/state_views.dart';
 import '../auth/auth_form.dart';
+import '../creators/public_creator_screen.dart';
+import 'blocked_users_screen.dart';
+import 'community_create_screen.dart';
 import 'community_events.dart';
 import 'community_repository.dart';
+import 'user_profile_screen.dart';
 import 'widgets/comment_card.dart';
-import 'widgets/status_badge.dart';
+import 'widgets/post_card.dart';
 
 /// 动态详情：游客可匿名读取帖子与评论；登录后可点赞、发表评论、删除自己的动态/评论，
 /// 并举报他人内容（内嵌登录卡片，登录成功后自动重载帖子与评论）。
@@ -42,7 +42,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   String? _notice;
   int _generation = 0;
   bool _loadingMore = false;
-  bool _likeBusy = false;
+  bool _actionBusy = false;
+  bool _loading = false;
+  CommunityComment? _reply;
+  final _focus = FocusNode();
+  final _authAnchor = GlobalKey();
   bool _deletingPost = false;
   bool _deletingComment = false;
   bool _authPrompt = false;
@@ -59,6 +63,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   @override
   void dispose() {
+    _focus.dispose();
     _commentController.dispose();
     super.dispose();
   }
@@ -76,6 +81,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final authChanged = _authKey != nextKey;
     final restoringChanged = _lastRestoring != state.restoring;
     if (!authChanged && !restoringChanged) return;
+    if (_authKey != null && authChanged) {
+      _post = null;
+      _comments = null;
+      _reply = null;
+      _lastValidComment = '';
+      _commentController.clear();
+      _actionError = null;
+    }
     _authKey = nextKey;
     _lastRestoring = state.restoring;
     if (state.signedIn && state.user != null) {
@@ -92,7 +105,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     try {
       return _LoadResult<T>.ok(await future);
     } catch (error) {
-      return _LoadResult<T>.failure(failureMessage(error));
+      return _LoadResult<T>.failure(
+        failureMessage(error),
+        error is ApiException && error.status == 404,
+      );
     }
   }
 
@@ -103,6 +119,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     if (state.restoring) return;
     final generation = ++_generation;
     setState(() {
+      _loading = true;
       _loadingMore = false;
       _loadError = null;
     });
@@ -114,6 +131,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final commentsResult = await commentsFuture;
     if (!mounted || generation != _generation) return;
     setState(() {
+      _loading = false;
+      if (postResult.missing || commentsResult.missing) {
+        _post = null;
+        _comments = null;
+        _loadError = postResult.error ?? commentsResult.error;
+        return;
+      }
       if (postResult.value != null) {
         _post = postResult.value;
       } else {
@@ -138,48 +162,113 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       _notice = prompt;
       _authPrompt = true;
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _authAnchor.currentContext;
+      if (ctx != null) Scrollable.ensureVisible(ctx);
+    });
     return false;
   }
 
-  Future<void> _toggleLike() async {
-    final current = _post;
-    if (current == null) return;
-    if (!_requireAuth('登录后才能点赞，请先登录或注册。')) return;
-    if (_likeBusy) return;
+  bool get _locked =>
+      _loading ||
+      _actionBusy ||
+      _commentBusy ||
+      _loadingMore ||
+      _deletingPost ||
+      _deletingComment;
+
+  Future<void> _action(
+    String label,
+    Future<CommunityPost?> Function(CommunityPost) change,
+  ) async {
+    final post = _post;
+    if (post == null || _locked || !_requireAuth('登录后才能$label，请先登录或注册。')) {
+      return;
+    }
+    final ticket = _generation;
     setState(() {
-      _likeBusy = true;
-      _actionError = null;
-      _notice = null;
+      _actionBusy = true;
+      _actionError = _notice = null;
     });
     try {
-      final result = current.likedByMe
-          ? await _repo.unlike(current.id)
-          : await _repo.like(current.id);
-      if (!mounted) return;
-      setState(() {
-        final latest = _post;
-        if (latest != null && latest.id == current.id) {
-          _post = latest.copyWith(
-            likedByMe: result.liked,
-            likeCount: result.likeCount,
-          );
-        }
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _actionError = failureMessage(error);
-      });
-      if (error is ApiException && error.status == 404) {
-        await _load();
-      }
+      final updated = await change(post);
+      if (!mounted || ticket != _generation || updated == null) return;
+      setState(() => _post = updated);
+      notifyCommunityContentChanged();
+    } catch (e) {
+      if (!mounted || ticket != _generation) return;
+      setState(() => _actionError = failureMessage(e));
+      if (e is ApiException && e.status == 404) await _load();
     } finally {
-      if (mounted) {
-        setState(() {
-          _likeBusy = false;
-        });
-      }
+      if (mounted) setState(() => _actionBusy = false);
     }
+  }
+
+  Future<void> _toggleLike() => _action('点赞', (p) async {
+    final r = await (p.likedByMe ? _repo.unlike(p.id) : _repo.like(p.id));
+    return p.copyWith(likedByMe: r.liked, likeCount: r.likeCount);
+  });
+  Future<void> _favorite() => _action('收藏', (p) async {
+    final r = await (p.favoritedByMe
+        ? _repo.unfavorite(p.id)
+        : _repo.favorite(p.id));
+    return p.copyWith(
+      favoritedByMe: r.favorited,
+      favoriteCount: r.favoriteCount,
+    );
+  });
+  Future<void> _follow() => _action('关注', (p) async {
+    final r = await (p.author.followedByMe
+        ? _repo.unfollow(p.author.id)
+        : _repo.follow(p.author.id));
+    return p.copyWith(author: p.author.copyWith(followedByMe: r.following));
+  });
+  Future<void> _block() => _action('拉黑', (p) async {
+    if (!await confirmCommunityBlock(context, p.author.displayName) ||
+        !mounted) {
+      return null;
+    }
+    final result = await _repo.block(p.author.id);
+    if (mounted && result.blocked) {
+      notifyCommunityContentChanged();
+      setState(() {
+        _post = null;
+        _comments = null;
+        _loadError = '已拉黑该用户';
+      });
+      Navigator.of(context).maybePop();
+    }
+    return null;
+  });
+  Future<void> _edit() => _action(
+    '编辑',
+    (p) => Navigator.of(context).push(
+      MaterialPageRoute<CommunityPost>(
+        builder: (_) => CommunityCreateScreen(initialPost: p),
+      ),
+    ),
+  );
+  Future<void> _profile(int id) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => UserProfileScreen(userId: id)),
+    );
+    if (mounted) {
+      setState(() {
+        _post = null;
+        _comments = null;
+        _reply = null;
+      });
+      await _load();
+    }
+  }
+
+  void _startReply(CommunityComment comment) {
+    if (!_requireAuth('登录后才能回复，请先登录或注册。')) return;
+    setState(() {
+      _reply = comment;
+      _notice = _actionError = null;
+    });
+    _focus.requestFocus();
   }
 
   Future<void> _loadMoreComments() async {
@@ -247,8 +336,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       _notice = null;
     });
     try {
-      final created = await _repo.comment(widget.postId, text);
-      if (!mounted) return;
+      final ticket = _generation;
+      final created = await _repo.comment(
+        widget.postId,
+        text,
+        parentId: _reply?.id,
+      );
+      if (!mounted || ticket != _generation) return;
+      _reply = null;
+      _focus.unfocus();
       final merged = mergeCommunityComments(
         _comments ?? const <CommunityComment>[],
         <CommunityComment>[created],
@@ -346,9 +442,18 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         return;
       }
       final result = outcome.result! as CommentDeletion;
+      final removed = {comment.id, result.id, ...result.removedIds};
       setState(() {
+        if (removed.contains(_reply?.id) ||
+            removed.contains(_reply?.parentId)) {
+          _reply = null;
+        }
         _comments = (_comments ?? const <CommunityComment>[])
-            .where((item) => item.id != result.id && item.id != comment.id)
+            .where(
+              (item) =>
+                  !removed.contains(item.id) &&
+                  !removed.contains(item.parentId),
+            )
             .toList(growable: false);
         _commentTotal = result.commentCount;
         final latest = _post;
@@ -357,6 +462,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         }
         _actionError = null;
         _notice = '评论已删除';
+        // 删除会改变后续页偏移；从当前页重叠补齐缺口，由 mergeCommunityComments 去重。
+        if (_commentTotal > _comments!.length) {
+          _commentPages = _comments!.length ~/ 20;
+        }
       });
     } finally {
       if (mounted) {
@@ -401,7 +510,23 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final signedIn = state.signedIn && state.user != null;
     return DetailScaffold(
       title: '动态详情',
-      onRefresh: _load,
+      onRefresh: () async {
+        if (!_locked) await _load();
+      },
+      bottomBar: post != null && signedIn
+          ? SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  4,
+                  16,
+                  MediaQuery.viewInsetsOf(context).bottom + 6,
+                ),
+                child: SingleChildScrollView(child: _buildComposer(scheme)),
+              ),
+            )
+          : null,
       children: [
         if (post == null && _loadError != null)
           _buildLoadFailure(context, scheme)
@@ -449,7 +574,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ],
           const SizedBox(height: 16),
           if (!signedIn && !state.restoring) ...[
-            _buildAuthCard(scheme),
+            KeyedSubtree(key: _authAnchor, child: _buildAuthCard(scheme)),
             const SizedBox(height: 18),
           ],
           Text(
@@ -463,7 +588,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ),
           const SizedBox(height: 10),
           ..._buildComments(scheme, comments),
-          if (signedIn) ...[const SizedBox(height: 14), _buildComposer(scheme)],
         ],
       ],
     );
@@ -539,137 +663,77 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     );
   }
 
-  Widget _buildPostBody(CommunityPost post, ColorScheme scheme) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: scheme.outline),
-        boxShadow: [
-          BoxShadow(
-            color: CoslinkColors.primaryDeep.withAlpha(12),
-            blurRadius: 22,
-            offset: const Offset(0, 9),
+  Widget _buildPostBody(CommunityPost post, ColorScheme scheme) => PostCard(
+    post: post,
+    expandedBody: true,
+    imageHeight: 360,
+    onAuthorTap: _locked ? null : () => _profile(post.author.id),
+    authorAction: post.isMine
+        ? null
+        : FilledButton.tonal(
+            onPressed: _locked ? null : _follow,
+            child: Text(post.author.followedByMe ? '取消关注' : '关注'),
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    footer: post.creators.isEmpty
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AuthorAvatar(name: post.author.displayName, size: 46),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            post.author.displayName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: scheme.onSurface,
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        if (post.isMine) ...[
-                          const SizedBox(width: 6),
-                          PillTag(
-                            label: '我的',
-                            background: scheme.secondaryContainer,
-                            foreground: scheme.onSecondaryContainer,
-                          ),
-                        ],
-                      ],
+              const Divider(),
+              for (final creator in post.creators)
+                ListTile(
+                  leading: const Icon(Icons.person_outline),
+                  title: Text(creator.displayName),
+                  subtitle: Text(creatorRoleLabel(creator.relationType)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          PublicCreatorScreen(creatorId: creator.creatorId),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      formatCommunityTime(post.createdAt?.toIso8601String()),
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 11.5,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              if (!post.isPublished) ...[
-                const SizedBox(width: 8),
-                CommunityStatusBadge(status: post.status),
-              ],
             ],
           ),
-          const SizedBox(height: 14),
-          Text(
-            post.body,
-            style: TextStyle(
-              color: scheme.onSurface,
-              fontSize: 15,
-              height: 1.62,
-            ),
-          ),
-          if (post.image != null) ...[
-            const SizedBox(height: 14),
-            RemoteOrDataImage(
-              source: post.image,
-              height: 260,
-              borderRadius: BorderRadius.circular(18),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  );
 
-  Widget _buildActionRow(CommunityPost post, ColorScheme scheme) {
-    return Row(
-      children: [
-        FilledButton.tonal(
-          onPressed: _likeBusy ? null : _toggleLike,
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 44),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-          child: Text(
-            post.likedByMe ? '已赞 ${post.likeCount}' : '赞 ${post.likeCount}',
-          ),
+  Widget _buildActionRow(CommunityPost post, ColorScheme scheme) => Wrap(
+    spacing: 6,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      FilledButton.tonal(
+        onPressed: _locked ? null : _toggleLike,
+        child: Text(
+          post.likedByMe ? '已赞 ${post.likeCount}' : '赞 ${post.likeCount}',
         ),
-        if (_likeBusy) ...[
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: scheme.primary,
-            ),
-          ),
-        ],
-        const Spacer(),
-        if (!post.isMine)
-          TextButton(
-            onPressed: () => _openReport('post', post.id, '动态'),
-            child: const Text('举报'),
-          )
-        else
-          TextButton(
-            onPressed: _deletingPost ? null : _openDeletePostDialog,
-            style: TextButton.styleFrom(foregroundColor: scheme.error),
-            child: Text(_deletingPost ? '删除中…' : '删除动态'),
-          ),
+      ),
+      FilledButton.tonal(
+        onPressed: _locked ? null : _favorite,
+        child: Text(
+          post.favoritedByMe
+              ? '已收藏 ${post.favoriteCount}'
+              : '收藏 ${post.favoriteCount}',
+        ),
+      ),
+      if (!post.isMine) ...[
+        TextButton(
+          onPressed: _locked ? null : () => _openReport('post', post.id, '动态'),
+          child: const Text('举报'),
+        ),
+        TextButton(onPressed: _locked ? null : _block, child: const Text('拉黑')),
+      ] else ...[
+        TextButton(
+          onPressed: _locked ? null : _edit,
+          child: const Text('编辑动态'),
+        ),
+        TextButton(
+          onPressed: _locked ? null : _openDeletePostDialog,
+          style: TextButton.styleFrom(foregroundColor: scheme.error),
+          child: const Text('删除动态'),
+        ),
       ],
-    );
-  }
+    ],
+  );
 
   Widget _buildAuthCard(ColorScheme scheme) {
     return Container(
@@ -784,7 +848,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         ),
       ];
     }
-    if (comments.isEmpty) {
+    if (comments.isEmpty && _commentTotal == 0) {
       return [
         Container(
           width: double.infinity,
@@ -805,20 +869,27 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         ),
       ];
     }
+    final threads = <int, List<CommunityComment>>{};
+    for (final c in comments) {
+      (threads[c.parentId ?? c.id] ??= []).add(c);
+    }
     final remaining = _commentTotal - comments.length;
     return [
-      ...comments.map(
-        (comment) => CommentCard(
-          comment: comment,
-          enabled: !_deletingComment,
-          onDelete: comment.canDelete
-              ? () => _openDeleteCommentDialog(comment)
-              : null,
-          onReport: !comment.isMine
-              ? () => _openReport('comment', comment.id, '评论')
-              : null,
-        ),
-      ),
+      ...threads.values
+          .expand((items) => items)
+          .map(
+            (comment) => CommentCard(
+              comment: comment,
+              enabled: !_locked,
+              onReply: () => _startReply(comment),
+              onDelete: comment.canDelete
+                  ? () => _openDeleteCommentDialog(comment)
+                  : null,
+              onReport: !comment.isMine
+                  ? () => _openReport('comment', comment.id, '评论')
+                  : null,
+            ),
+          ),
       if (_loadingMore) ...[
         const SizedBox(height: 4),
         Padding(
@@ -830,7 +901,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       if (remaining > 0) ...[
         const SizedBox(height: 4),
         OutlinedButton(
-          onPressed: _loadingMore ? null : _loadMoreComments,
+          onPressed: _locked ? null : _loadMoreComments,
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(46),
             shape: RoundedRectangleBorder(
@@ -848,7 +919,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       _commentController.text.trim(),
     );
     final canSubmit =
-        !_commentBusy && draftLength >= 1 && draftLength <= maxCommentLength;
+        !_locked && draftLength >= 1 && draftLength <= maxCommentLength;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -858,13 +929,33 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         border: Border.all(color: scheme.outline),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_reply != null)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '回复 @${_reply!.author.displayName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                TextButton(
+                  onPressed: _locked
+                      ? null
+                      : () => setState(() => _reply = null),
+                  child: const Text('取消回复'),
+                ),
+              ],
+            ),
           TextField(
+            focusNode: _focus,
             controller: _commentController,
             enabled: !_commentBusy,
-            minLines: 2,
-            maxLines: 5,
+            minLines: 1,
+            maxLines: 3,
             keyboardType: TextInputType.multiline,
             onChanged: _onCommentChanged,
             decoration: const InputDecoration(
@@ -893,7 +984,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     borderRadius: BorderRadius.circular(14),
                   ),
                 ),
-                child: Text(_commentBusy ? '发送中…' : '发表评论'),
+                child: Text(
+                  _commentBusy
+                      ? '发送中…'
+                      : _reply == null
+                      ? '发表评论'
+                      : '发送回复',
+                ),
               ),
             ],
           ),
@@ -904,8 +1001,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 }
 
 class _LoadResult<T> {
-  const _LoadResult.ok(T this.value) : error = null;
-  const _LoadResult.failure(this.error) : value = null;
+  const _LoadResult.ok(T this.value) : error = null, missing = false;
+  const _LoadResult.failure(this.error, this.missing) : value = null;
+  final bool missing;
 
   final T? value;
   final String? error;
@@ -943,6 +1041,7 @@ class _ReportDialogState extends State<_ReportDialog> {
   String _lastValid = '';
   String? _error;
   bool _submitting = false;
+  bool _copyright = false;
 
   @override
   void dispose() {
@@ -983,6 +1082,7 @@ class _ReportDialogState extends State<_ReportDialog> {
         targetType: widget.targetType,
         targetId: widget.targetId,
         reason: reason,
+        category: _copyright ? 'copyright' : null,
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -1017,13 +1117,24 @@ class _ReportDialogState extends State<_ReportDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  '请说明举报理由，管理员会在后台「举报处理」中审核。',
+                  _copyright
+                      ? '请提供原作链接、权属说明和侵权位置，便于核实。'
+                      : '请说明举报理由，管理员会在后台「举报处理」中审核。',
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
                     fontSize: 12.5,
                     height: 1.5,
                   ),
                 ),
+                if (widget.targetType == 'post')
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('版权投诉'),
+                    value: _copyright,
+                    onChanged: _submitting
+                        ? null
+                        : (v) => setState(() => _copyright = v == true),
+                  ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _controller,
