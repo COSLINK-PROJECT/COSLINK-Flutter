@@ -11,14 +11,30 @@ bool isValidEmail(String input) {
   return email.length >= 3 && email.length <= 120 && email.contains('@');
 }
 
+/// 手机号规则：11 位中国大陆手机号（1[3-9] 开头），与服务端校验一致。
+bool isValidPhone(String input) {
+  return RegExp(r'^1[3-9]\d{9}$').hasMatch(input.trim());
+}
+
+/// 账号标识：邮箱或手机号任一合法即可（密码登录输入框）。
+bool isValidAccount(String input) {
+  final value = input.trim();
+  return isValidEmail(value) || isValidPhone(value);
+}
+
 /// 密码规则：UTF-8 字节数 10–72（中文 3 字节、emoji 4 字节），与 Android 端一致。
 bool isValidPassword(String password) {
   final bytes = utf8.encode(password).length;
   return bytes >= 10 && bytes <= 72;
 }
 
-/// 内嵌登录 / 注册卡片：读取 `context.auth`，不包 Scaffold，
-/// 供「我的」、社区发帖 / 详情、预约、消息与聊天等页面复用。
+enum _AuthMode { login, code, register, reset }
+
+enum _Channel { email, phone }
+
+/// 内嵌账号卡片：密码登录 / 验证码登录 / 注册 / 找回密码。
+/// 读取 `context.auth`，不包 Scaffold，供「我的」、社区、预约、消息等页面复用。
+/// 登录支持邮箱或手机号；短信验证码本地写入 PHP `runtime/sms`，邮件验证码写入 `runtime/mail`。
 class AuthForm extends StatefulWidget {
   const AuthForm({super.key});
 
@@ -27,35 +43,54 @@ class AuthForm extends StatefulWidget {
 }
 
 class _AuthFormState extends State<AuthForm> {
-  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _accountController = TextEditingController();
+  final TextEditingController _targetController = TextEditingController();
   final TextEditingController _nicknameController = TextEditingController();
   final TextEditingController _codeController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _confirmController = TextEditingController();
 
-  bool _register = false;
+  _AuthMode _mode = _AuthMode.login;
+  _Channel _channel = _Channel.email;
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _accountController.dispose();
+    _targetController.dispose();
     _nicknameController.dispose();
     _codeController.dispose();
     _passwordController.dispose();
+    _confirmController.dispose();
     super.dispose();
   }
 
-  void _toggleMode() {
-    final auth = context.auth;
+  void _dismiss() => context.auth.dismissMessage();
+
+  void _switchMode(_AuthMode mode) {
+    _dismiss();
     setState(() {
-      _register = !_register;
+      _mode = mode;
       _codeController.clear();
       _passwordController.clear();
+      _confirmController.clear();
+      // 验证码登录默认短信；邮箱验证码可手动切换通道。找回密码默认邮箱。
+      if (mode == _AuthMode.code) _channel = _Channel.phone;
+      if (mode == _AuthMode.reset) _channel = _Channel.email;
     });
-    auth.dismissMessage();
   }
 
-  void _onEmailChanged(String value) {
-    _codeController.clear();
-    context.auth.dismissMessage();
+  void _switchChannel(_Channel channel) {
+    if (_channel == channel) return;
+    _dismiss();
+    setState(() {
+      _channel = channel;
+      _targetController.clear();
+      _codeController.clear();
+    });
+  }
+
+  void _onTargetChanged(String value) {
+    _dismiss();
     setState(() {});
   }
 
@@ -71,25 +106,52 @@ class _AuthFormState extends State<AuthForm> {
     setState(() {});
   }
 
+  bool get _targetIsPhone =>
+      _mode != _AuthMode.login && _channel == _Channel.phone;
+
+  String get _targetLabel => _targetIsPhone ? '手机号' : '邮箱';
+
+  String get _target => _targetController.text.trim();
+
+  bool get _targetValid =>
+      _targetIsPhone ? isValidPhone(_target) : isValidEmail(_target);
+
   Future<void> _sendCode() async {
     FocusScope.of(context).unfocus();
-    await context.auth.sendCode(_emailController.text.trim());
+    if (!_targetValid) return;
+    await context.auth.sendCode(_target);
   }
 
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     final auth = context.auth;
-    final email = _emailController.text.trim();
-    final password = _passwordController.text;
-    if (_register) {
-      await auth.register(
-        email: email,
-        password: password,
-        nickname: _nicknameController.text.trim(),
-        code: _codeController.text,
-      );
-    } else {
-      await auth.login(email, password);
+    switch (_mode) {
+      case _AuthMode.login:
+        await auth.login(_accountController.text.trim(), _passwordController.text);
+      case _AuthMode.code:
+        await auth.loginWithCode(_target, _codeController.text);
+      case _AuthMode.register:
+        await auth.register(
+          email: _channel == _Channel.email ? _target : null,
+          phone: _channel == _Channel.phone ? _target : null,
+          password: _passwordController.text,
+          nickname: _nicknameController.text.trim(),
+          code: _codeController.text,
+        );
+      case _AuthMode.reset:
+        await auth.resetPassword(_target, _codeController.text, _passwordController.text);
+        if (!mounted) return;
+        if (auth.state.error == null &&
+            auth.state.notice == '密码已重置，请使用新密码登录。') {
+          FocusScope.of(context).unfocus();
+          setState(() {
+            _mode = _AuthMode.login;
+            _accountController.text = _target;
+            _passwordController.clear();
+            _confirmController.clear();
+            _codeController.clear();
+          });
+        }
     }
   }
 
@@ -99,18 +161,53 @@ class _AuthFormState extends State<AuthForm> {
     final scheme = Theme.of(context).colorScheme;
     final enabled = !state.busy;
 
-    final email = _emailController.text;
+    final account = _accountController.text;
+    final target = _targetController.text;
     final password = _passwordController.text;
+    final confirm = _confirmController.text;
     final code = _codeController.text;
-    final emailValid = isValidEmail(email);
     final passwordValid = isValidPassword(password);
-    final ready =
-        emailValid &&
-        passwordValid &&
-        (!_register ||
-            (_nicknameController.text.trim().isNotEmpty && code.length == 6));
-    final showPasswordHint =
-        _register || (password.isNotEmpty && !passwordValid);
+    final codeValid = code.length == 6;
+    final targetValid = _targetValid;
+
+    // 登录、验证码登录、注册、找回密码各自的必填条件。
+    final ready = switch (_mode) {
+      _AuthMode.login => isValidAccount(account) && passwordValid,
+      _AuthMode.code => targetValid && codeValid,
+      _AuthMode.register =>
+        targetValid &&
+            _nicknameController.text.trim().isNotEmpty &&
+            codeValid &&
+            passwordValid,
+      _AuthMode.reset =>
+        targetValid && codeValid && passwordValid && confirm == password,
+    };
+
+    final showPasswordHint = switch (_mode) {
+      _AuthMode.login => password.isNotEmpty && !passwordValid,
+      _AuthMode.register || _AuthMode.reset => true,
+      _AuthMode.code => false,
+    };
+    final showAccountHint =
+        _mode == _AuthMode.login && account.trim().isNotEmpty && !isValidAccount(account);
+    final showTargetHint = _mode != _AuthMode.login &&
+        target.trim().isNotEmpty &&
+        !targetValid;
+    final mismatch = _mode == _AuthMode.reset &&
+        confirm.isNotEmpty &&
+        confirm != password;
+    final title = switch (_mode) {
+      _AuthMode.login => '账号登录',
+      _AuthMode.code => '验证码登录',
+      _AuthMode.register => '创建账号',
+      _AuthMode.reset => '重置密码',
+    };
+    final submitLabel = switch (_mode) {
+      _AuthMode.login => '登录',
+      _AuthMode.code => '验证码登录',
+      _AuthMode.register => '注册并登录',
+      _AuthMode.reset => '重置密码',
+    };
 
     return Container(
       width: double.infinity,
@@ -135,7 +232,7 @@ class _AuthFormState extends State<AuthForm> {
             children: [
               Expanded(
                 child: Text(
-                  _register ? '创建账号' : '邮箱登录',
+                  title,
                   style: TextStyle(
                     color: scheme.onSurface,
                     fontSize: 21,
@@ -144,21 +241,123 @@ class _AuthFormState extends State<AuthForm> {
                 ),
               ),
               TextButton(
-                onPressed: enabled ? _toggleMode : null,
-                child: Text(_register ? '返回登录' : '注册账号'),
+                key: const ValueKey('auth-secondary'),
+                onPressed: enabled
+                    ? () => _switchMode(
+                        _mode == _AuthMode.login || _mode == _AuthMode.code
+                            ? _AuthMode.register
+                            : _AuthMode.login,
+                      )
+                    : null,
+                child: Text(
+                  _mode == _AuthMode.login || _mode == _AuthMode.code
+                      ? '注册账号'
+                      : '返回登录',
+                ),
               ),
             ],
           ),
+          if (_mode == _AuthMode.login || _mode == _AuthMode.code) ...[
+            const SizedBox(height: 2),
+            Row(
+              children: [
+                TextButton(
+                  key: const ValueKey('auth-mode-code'),
+                  onPressed: enabled
+                      ? () => _switchMode(
+                          _mode == _AuthMode.login
+                              ? _AuthMode.code
+                              : _AuthMode.login,
+                        )
+                      : null,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(_mode == _AuthMode.login ? '验证码登录' : '密码登录'),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                  key: const ValueKey('auth-mode-reset'),
+                  onPressed: enabled ? () => _switchMode(_AuthMode.reset) : null,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('忘记密码？'),
+                ),
+              ],
+            ),
+          ],
+          if (_mode != _AuthMode.login) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final option in _Channel.values)
+                  ChoiceChip(
+                    key: ValueKey(
+                      'auth-channel-${option == _Channel.email ? 'email' : 'phone'}',
+                    ),
+                    label: Text(
+                      switch (_mode) {
+                        _AuthMode.code || _AuthMode.reset =>
+                          option == _Channel.phone ? '手机号' : '邮箱',
+                        _AuthMode.register =>
+                          option == _Channel.phone ? '手机号注册' : '邮箱注册',
+                        _AuthMode.login => '',
+                      },
+                    ),
+                    selected: _channel == option,
+                    onSelected: enabled ? (_) => _switchChannel(option) : null,
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
-          AppTextField(
-            key: const ValueKey('auth-email'),
-            label: '邮箱',
-            controller: _emailController,
-            enabled: enabled,
-            keyboardType: TextInputType.emailAddress,
-            onChanged: _onEmailChanged,
-          ),
-          if (_register) ...[
+          if (_mode == _AuthMode.login)
+            AppTextField(
+              key: const ValueKey('auth-account'),
+              label: '邮箱或手机号',
+              controller: _accountController,
+              enabled: enabled,
+              keyboardType: TextInputType.emailAddress,
+              maxLength: 120,
+              onChanged: (_) {
+                _dismiss();
+                setState(() {});
+              },
+            )
+          else
+            AppTextField(
+              key: const ValueKey('auth-target'),
+              label: _targetLabel,
+              controller: _targetController,
+              enabled: enabled,
+              keyboardType: _targetIsPhone
+                  ? TextInputType.phone
+                  : TextInputType.emailAddress,
+              maxLength: _targetIsPhone ? 11 : 120,
+              onChanged: _onTargetChanged,
+            ),
+          if (showAccountHint) ...[
+            const SizedBox(height: 6),
+            Text(
+              '请输入正确的邮箱或 11 位手机号',
+              style: TextStyle(color: scheme.error, fontSize: 12.5),
+            ),
+          ],
+          if (showTargetHint) ...[
+            const SizedBox(height: 6),
+            Text(
+              _targetIsPhone ? '请输入正确的 11 位手机号' : '请输入正确的邮箱',
+              style: TextStyle(color: scheme.error, fontSize: 12.5),
+            ),
+          ],
+          if (_mode == _AuthMode.register) ...[
             const SizedBox(height: 10),
             AppTextField(
               key: const ValueKey('auth-nickname'),
@@ -166,8 +365,13 @@ class _AuthFormState extends State<AuthForm> {
               controller: _nicknameController,
               enabled: enabled,
               maxLength: 60,
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) {
+                _dismiss();
+                setState(() {});
+              },
             ),
+          ],
+          if (_mode != _AuthMode.login) ...[
             const SizedBox(height: 10),
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -184,55 +388,74 @@ class _AuthFormState extends State<AuthForm> {
                 ),
                 const SizedBox(width: 8),
                 FilledButton.tonal(
-                  onPressed: enabled && emailValid ? _sendCode : null,
+                  key: const ValueKey('auth-send-code'),
+                  onPressed: enabled && targetValid ? _sendCode : null,
                   child: const Text('发送验证码'),
                 ),
               ],
             ),
-            if (state.notice != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                state.notice!,
-                style: TextStyle(
-                  color: scheme.primary,
-                  fontSize: 12.5,
-                  height: 1.4,
-                ),
-              ),
-            ],
           ],
-          const SizedBox(height: 10),
-          AppTextField(
-            key: const ValueKey('auth-password'),
-            label: '密码',
-            controller: _passwordController,
-            enabled: enabled,
-            obscureText: true,
-            onChanged: (_) => setState(() {}),
-          ),
+          if (_mode != _AuthMode.code) ...[
+            const SizedBox(height: 10),
+            AppTextField(
+              key: const ValueKey('auth-password'),
+              label: _mode == _AuthMode.reset ? '新密码' : '密码',
+              controller: _passwordController,
+              enabled: enabled,
+              obscureText: true,
+              onChanged: (_) {
+                _dismiss();
+                setState(() {});
+              },
+            ),
+          ],
+          if (_mode == _AuthMode.reset) ...[
+            const SizedBox(height: 10),
+            AppTextField(
+              key: const ValueKey('auth-confirm'),
+              label: '确认新密码',
+              controller: _confirmController,
+              enabled: enabled,
+              obscureText: true,
+              onChanged: (_) {
+                _dismiss();
+                setState(() {});
+              },
+            ),
+          ],
           if (showPasswordHint) ...[
             const SizedBox(height: 6),
             Text(
-              '密码长度为 10–72 字节',
+              _mode == _AuthMode.reset
+                  ? '密码长度为 10–72 字节，新密码不能与原密码相同'
+                  : '密码长度为 10–72 字节',
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
             ),
           ],
-          if (!_register && state.notice != null) ...[
+          if (mismatch) ...[
+            const SizedBox(height: 6),
+            Text(
+              '两次密码不一致',
+              style: TextStyle(color: scheme.error, fontSize: 12.5),
+            ),
+          ],
+          if (state.notice != null) ...[
             const SizedBox(height: 10),
             Text(
               state.notice!,
-              style: TextStyle(color: scheme.primary, fontSize: 13),
+              style: TextStyle(color: scheme.primary, fontSize: 13, height: 1.4),
             ),
           ],
           if (state.error != null) ...[
             const SizedBox(height: 10),
             Text(
               state.error!,
-              style: TextStyle(color: scheme.error, fontSize: 13),
+              style: TextStyle(color: scheme.error, fontSize: 13, height: 1.4),
             ),
           ],
           const SizedBox(height: 14),
           FilledButton(
+            key: const ValueKey('auth-submit'),
             onPressed: enabled && ready ? _submit : null,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
@@ -240,8 +463,19 @@ class _AuthFormState extends State<AuthForm> {
                 borderRadius: BorderRadius.circular(14),
               ),
             ),
-            child: Text(state.busy ? '处理中…' : (_register ? '注册并登录' : '登录')),
+            child: Text(state.busy ? '处理中…' : submitLabel),
           ),
+          if (_mode == _AuthMode.login) ...[
+            const SizedBox(height: 8),
+            Text(
+              '未注册手机号或邮箱请先注册；登录即表示同意账号安全与隐私规则。',
+              style: TextStyle(
+                color: scheme.onSurfaceVariant,
+                fontSize: 12,
+                height: 1.45,
+              ),
+            ),
+          ],
         ],
       ),
     );
