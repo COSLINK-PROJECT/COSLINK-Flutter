@@ -49,6 +49,7 @@ class MainActivity : FlutterActivity() {
                     clearSession()
                     result.success(null)
                 }
+                "openUrl" -> result.success(openUrl(call.argument<String>("url").orEmpty()))
                 "getThemeMode" -> result.success(prefs().getInt("theme_mode", 0))
                 "setThemeMode" -> {
                     prefs().edit().putInt("theme_mode", (call.argument<Int>("mode") ?: 0).coerceIn(0, 2)).apply()
@@ -56,6 +57,19 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    // ---------- 外部链接（官方链接 / 地图） ----------
+
+    private fun openUrl(url: String): Boolean {
+        return try {
+            val uri = Uri.parse(url)
+            if (uri.scheme != "http" && uri.scheme != "https") return false
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

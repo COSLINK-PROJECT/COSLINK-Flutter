@@ -73,6 +73,22 @@ class NativeBridge {
     }
   }
 
+  /// 用系统浏览器 / 地图 App 打开 http(s) 链接；失败或宿主不可用时返回 false。
+  Future<bool> openUrl(String url) async {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return false;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('openUrl', {'url': uri.toString()}) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   Future<int> getThemeMode() async {
     try {
       return await _channel.invokeMethod<int>('getThemeMode') ?? 0;

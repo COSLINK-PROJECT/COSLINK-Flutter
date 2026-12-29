@@ -191,6 +191,63 @@ String _isoWithOffset(DateTime local) {
   return (start: _isoWithOffset(start), end: _isoWithOffset(end));
 }
 
+/// 漫展活动日期：2027年5月1日 周六（设备本地时区）。
+String formatExhibitionDate(String? iso) {
+  final instant = parseInstant(iso);
+  if (instant == null) return '时间待定';
+  final local = instant.toLocal();
+  return '${local.year}年${local.month}月${local.day}日 ${_weekdayLabel(local.weekday)}';
+}
+
+/// 漫展活动起止时间：同日为「2027年5月1日 周六 10:00–18:00」；
+/// 跨日同年省略结束年份；跨年完整展示双方。
+String formatExhibitionRange(String? startIso, String? endIso) {
+  final start = parseInstant(startIso);
+  final end = parseInstant(endIso);
+  if (start == null || end == null) {
+    return '${formatExhibitionDate(startIso)} – ${formatExhibitionDate(endIso)}';
+  }
+  final from = start.toLocal();
+  final to = end.toLocal();
+  final sameDay =
+      from.year == to.year && from.month == to.month && from.day == to.day;
+  if (sameDay) {
+    return '${formatExhibitionDate(startIso)} ${_minuteTime(from)}–${_minuteTime(to)}';
+  }
+  if (from.year == to.year) {
+    return '${formatExhibitionDate(startIso)} ${_minuteTime(from)} – '
+        '${to.month}月${to.day}日 ${_weekdayLabel(to.weekday)} ${_minuteTime(to)}';
+  }
+  return '${formatExhibitionDate(startIso)} ${_minuteTime(from)} – '
+      '${formatExhibitionDate(endIso)} ${_minuteTime(to)}';
+}
+
+/// 活动所处阶段：upcoming / ongoing / past（按设备本地时间对比）。
+String exhibitionPhase(String? startIso, String? endIso, {DateTime? now}) {
+  final start = parseInstant(startIso);
+  final end = parseInstant(endIso);
+  final current = (now ?? DateTime.now()).toUtc();
+  if (end != null && end.isBefore(current)) return 'past';
+  if (start != null && start.isAfter(current)) return 'upcoming';
+  if (start != null && end != null) return 'ongoing';
+  if (start != null && start.isAfter(current)) return 'upcoming';
+  return 'upcoming';
+}
+
+/// 活动阶段中文标签。
+String exhibitionPhaseLabel(String phase) {
+  switch (phase) {
+    case 'ongoing':
+      return '进行中';
+    case 'past':
+      return '已结束';
+    case 'upcoming':
+      return '即将开始';
+    default:
+      return phase;
+  }
+}
+
 /// 两个 ISO 时间之间的分钟数（向下取整，不小于 0）。
 int slotMinutes(String? startIso, String? endIso) {
   final start = parseInstant(startIso);
