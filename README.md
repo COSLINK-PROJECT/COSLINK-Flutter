@@ -107,6 +107,8 @@ APKSim 调试时复制到：
 
 并使用 `launch` 的 `window: true` 打开窗口。当前 release 构建使用模板调试签名，仅用于本地演示，正式发布前需要配置独立签名。
 
+> **APKSim 渲染说明**：`AndroidManifest.xml` 中通过 `io.flutter.embedding.android.EnableImpeller=false` 关闭了 Impeller，改用 Skia GL 渲染。当前 APKSim 版本（0.109.0）在 Impeller OpenGLES 下只呈现首帧，后续交互画面不会刷新；改用 Skia 后窗口与截图可实时跟随交互更新。迁回真机发布前可移除该 meta-data 重新评估 Impeller。
+
 ## 验证命令
 
 ```sh
