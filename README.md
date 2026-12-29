@@ -7,8 +7,8 @@ COSLINK 的 Flutter 移动端客户端（Android 优先），由原 Kotlin/Jetpa
 | 模块 | 能力 | 对应接口 |
 | --- | --- | --- |
 | 首页 | 品牌主视觉、服务市场与商品市场入口、PHP API 健康检查（实时 `LIVE/OFFLINE` 与请求 ID） | `GET /health` |
-| 认证 | 邮箱验证码注册、邮箱登录、会话恢复、401 单飞刷新轮换、退出、退出其他设备、修改密码；Token 通过 Android Keystore AES-GCM 加密持久化，Keystore 不可用时降级为仅内存会话并提示 | `POST /auth/email/send`、`/auth/register`、`/auth/login`、`/auth/refresh`、`/auth/logout`、`/auth/password`、`/auth/logout-others`、`GET /users/profile` |
-| 我的 | 游客内嵌登录/注册表单；已登录展示头像、昵称、邮箱、城市、简介、认证状态；编辑资料（昵称/城市/简介/头像上传或移除）；设置（跟随系统/浅色/深色外观、退出其他设备、修改密码） | `GET/POST /users/profile`（multipart） |
+| 认证 | 邮箱或手机号注册（邮箱/短信验证码）、密码登录、验证码登录、找回密码、会话恢复、401 单飞刷新轮换、退出、退出其他设备、修改密码、登录设备管理、账号注销；Token 通过 Android Keystore AES-GCM 加密持久化，Keystore 不可用时降级为仅内存会话并提示 | `POST /auth/email/send`、`POST /auth/sms/send`、`/auth/register`、`/auth/login`、`/auth/password/reset`、`/auth/refresh`、`/auth/logout`、`/auth/password`、`/auth/logout-others`、`GET /auth/sessions`、`DELETE /auth/sessions/{id}`、`POST /auth/deactivate`、`GET /users/profile` |
+| 我的 | 游客内嵌登录/注册/验证码登录/找回密码表单；已登录展示头像、昵称、邮箱或手机号、城市、简介、认证状态；编辑资料（昵称/城市/简介/头像上传或移除）；设置（跟随系统/浅色/深色外观、登录设备逐个撤销与退出其他设备、隐私设置、修改密码、注销账号） | `GET/POST /users/profile`、`PUT /users/me`、`GET /users/privacy`、`PUT /users/privacy`；账号接口见上 |
 | 创作者中心 | 六种身份入驻申请（作品图上传）、审核记录、驳回后修改重提、通过后查看公开主页/编辑资料/发布服务；入口：我的服务、我的档期、接单管理、收到的评价 | `POST /creators/apply`、`GET/PUT /creators/me`、`GET /creators/{id}` |
 | 商品 | 首页「逛逛商品市场」进入；分类、城市、关键词、交易方式、价格区间、排序与分页；详情多图、收藏与联系卖家；「我的」可管理商品与收藏 | `GET /products/categories`、`GET/POST /products`、`GET/PUT/DELETE /products/{id}`、`GET /products/mine`、`POST /products/{id}/submit`、`POST /products/{id}/offline`、`POST /products/{id}/images`、`DELETE /products/{id}/images/{imageId}`、`POST/DELETE /products/{id}/favorite`、`GET /products/favorites/mine`、`POST /conversations` |
 | 服务市场 | 公开浏览：分类筛选、城市、价格区间（元→分）、排序（最新/价格升/降）、分页；服务详情（封面、案例图集、服务范围/方式、套餐、评分汇总与最新评价、收藏按钮、查看全部评价）与公开创作者主页（含评分）；「找创作者」按身份/城市搜索；登录后「收藏的服务」分页列表；从套餐进入预约 | `GET /services/categories`、`GET /services`、`GET /services/{id}`、`GET /services/{id}/reviews`、`GET /services/{id}/favorite`、`POST/DELETE /services/{id}/favorite`、`GET /services/favorites`、`GET /creators`、`GET /creators/{id}` |
@@ -61,6 +61,8 @@ android/app/src/main/kotlin/.../MainActivity.kt
 
 - **会话与刷新**：`AuthRepository` 在 401 时串行单飞调用 `POST /auth/refresh`（一次性 refresh token 只轮换一次），并以新令牌重放原请求一次；并发请求等待同一次刷新结果。刷新或重试仍 401 时清除本机会话；刷新遇到网络错误时保留会话以便重试。公开读（社区）使用 `optional()`，失效令牌自动降级匿名。
 - **加密会话**：`SecureSessionStore` 通过 `coslink/native` 调用 `MainActivity` 的 AndroidKeyStore AES/GCM 实现，AAD 绑定 API origin；写入失败（如模拟器无 Keystore）不落明文，改为仅内存会话并在「我的」页提示 `temporary`。退出/改密时同步清理本地记录。
+- **账号与设备（2.1）**：登录支持邮箱/手机号 + 密码，以及验证码登录（手机号默认短信、可切邮箱）；注册、验证码登录、找回密码共用六位验证码，发送后本地 `EMAIL_DRIVER=file` / `SMS_DRIVER=file` 分别写入 PHP `runtime/mail`、`runtime/sms`。注册/登录/刷新携带 `X-Device-Name` 与 `X-Platform`，服务端记录设备；设置页列出当前账号有效会话（当前设备标记、设备名/平台/IP/最近活跃/登录时间），可逐个撤销或「退出其他设备」，当前设备撤销会被服务端拒绝（422）。隐私设置两项：关闭「允许他人向我发起新私信」后他人新建会话返回 422「对方未开放私信」，已有会话和预约联系不受影响；开启「在创作者主页公开个人城市」后公开主页显示「所在城市」，服务城市始终展示。注销账号须输入当前密码并二次确认，成功后服务端匿名化资料、释放邮箱/手机号并撤销全部会话，本地清除登录态；原邮箱/手机号可重新注册；密码错误保留登录并展示服务端说明。
+
 - **幂等**：创建预约与每个预约状态动作都生成 `Idempotency-Key`。表单/选择变化时轮换；同参数重试、401 重放复用同一键；409/404 后清除该动作键并刷新详情。创建预约 409 时刷新公开档期。
 - **对话**：聊天页前台（`resumed`）每 6 秒短轮询最新一页，按 id 去重升序合并；上滑/按钮用 `before_id` 加载更早；仅当对方最新消息 id 大于已回执值时调用 `/read`；轮询失败静默，手动刷新/发送失败展示错误。无 WebSocket。
 - **社区**：游客只读，登录写入；未登录点赞/评论/举报不发请求，而是在操作区展开内嵌 `AuthForm`，登录成功后自动重拉帖子与评论（刷新 `liked_by_me`/`is_mine`/`can_delete`）；举报 422/409 保留弹窗展示服务端原因；删除帖子/评论后同步计数并刷新列表。
@@ -132,6 +134,7 @@ PUB_HOSTED_URL=https://pub.flutter-io.cn \
 - 首页健康检查显示 `LIVE` / `API 已连接` 与请求 ID；冷启动后通过 Keystore 加密会话自动恢复登录（无需重新登录）。
 - 邮箱登录、验证码注册（从 `runtime/mail/` 读取验证码）、退出登录均成功，退出后不再出现误报的错误提示。
 - 我的：头像上传（调试示例图 → multipart）、城市/简介保存、头像回显；设置页亮/暗主题切换与持久化、退出其他设备与改密表单渲染。
+- 账号 2.1（APKSim 实机）：首页显示本地 PHP API `LIVE`；进入「我的」显示账号登录（邮箱或手机号 + 密码、验证码登录、忘记密码入口），切换「注册账号」显示邮箱注册/手机号注册双通道、昵称/验证码/密码校验与禁用态。真实登录提交在本次并发联调时受本地服务副本切换影响未在 APKSim 内完成；登录、手机号注册、验证码登录、刷新轮换、设备撤销、隐私、重置密码、注销等完整接口链路由 `tests/account.php`（隔离库）与 Flutter 数据层/Widget 测试覆盖。
 - 创作者中心：已通过/已驳回记录与驳回原因、我的服务、我的档期（新建 10:00–11:00 档期成功；已占用档期删除按钮禁用）、编辑服务表单完整预填、公开创作者主页与 TA 的服务。
 - 服务市场 → 服务详情 → 预约：选择套餐与档期、填写电话提交（幂等键）→ 预约详情（待接单/已接受/已拒绝状态、关键时间、时间线、取消/接受/拒绝动作；拒绝必填原因弹窗与校验）。
 - 消息：创作者收到新预约通知并点击「查看预约详情」；客户收到「已接单」通知；私信会话列表显示“我：…”预览，聊天页发送消息并回显。
