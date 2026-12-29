@@ -286,7 +286,9 @@ class _IdentityCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      user.email,
+                      user.accountLabel.trim().isEmpty
+                          ? '未绑定邮箱或手机号'
+                          : user.accountLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

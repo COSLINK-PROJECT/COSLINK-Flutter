@@ -26,6 +26,7 @@ class Creator {
     required this.priceFen,
     this.ratingAverage,
     this.reviewCount = 0,
+    this.personalCity = '',
   });
 
   final int id;
@@ -37,6 +38,9 @@ class Creator {
   final int? priceFen;
   final double? ratingAverage;
   final int reviewCount;
+
+  /// 用户在隐私设置中选择公开的个人所在城市；未公开时为空串。
+  final String personalCity;
 
   String get role => creatorIdentities[type] ?? '创作者';
 
@@ -55,6 +59,7 @@ class Creator {
       priceFen: asNullableInt(json['price_fen']),
       ratingAverage: asNullableDouble(json['rating_average']),
       reviewCount: asInt(json['review_count']),
+      personalCity: asString(json['city']),
     );
   }
 }

@@ -151,6 +151,17 @@ class _PublicCreatorScreenState extends State<PublicCreatorScreen> {
                   height: 1.4,
                 ),
               ),
+              if (creator.personalCity.trim().isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  '所在城市 · ${creator.personalCity}',
+                  style: const TextStyle(
+                    color: Color(0xFFD7E7DB),
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               Row(
                 children: [
