@@ -11,6 +11,7 @@ import '../../shared/widgets/state_views.dart';
 import '../auth/auth_form.dart';
 import '../bookings/bookings_screen.dart';
 import '../creators/creator_screen.dart';
+import '../exhibitions/my_exhibitions_screen.dart';
 import '../settings/settings_screen.dart';
 import 'edit_profile_screen.dart';
 
@@ -99,6 +100,11 @@ class ProfileScreen extends StatelessWidget {
               icon: Icons.star_outline_rounded,
               label: '创作者中心',
               onTap: () => _open(context, const CreatorScreen()),
+            ),
+            _MenuItem(
+              icon: Icons.confirmation_number_outlined,
+              label: '我的漫展',
+              onTap: () => _open(context, const MyExhibitionsScreen()),
             ),
             _MenuItem(
               icon: Icons.settings_outlined,

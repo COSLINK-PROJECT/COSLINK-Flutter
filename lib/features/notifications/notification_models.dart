@@ -21,6 +21,12 @@ String notificationKindLabel(String kind) {
       return '平台处理';
     case 'service_approved':
       return '服务审核';
+    case 'exhibition_review':
+      return '漫展审核';
+    case 'exhibition_offline':
+      return '漫展下架';
+    case 'exhibition_restored':
+      return '漫展恢复';
     default:
       return '通知';
   }

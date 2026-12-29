@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_client.dart';
 import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/state_views.dart';
+import '../exhibitions/exhibitions_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onExploreServices});
@@ -53,6 +54,12 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  void _openExhibitions() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const ExhibitionsScreen()));
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -71,6 +78,8 @@ class _HomeScreenState extends State<HomeScreen> {
             _BrandHeader(online: _health?.isHealthy ?? false),
             const SizedBox(height: 18),
             _HeroCard(onExploreServices: widget.onExploreServices),
+            const SizedBox(height: 12),
+            _ExhibitionEntryCard(onTap: _openExhibitions),
             const SizedBox(height: 14),
             const _CapabilityRow(),
             const SizedBox(height: 24),
@@ -134,6 +143,123 @@ class _HomeScreenState extends State<HomeScreen> {
               onRetry: () => _checkHealth(),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 首页漫展入口：不打乱五栏导航，直接进入漫展列表（城市 / 时间筛选、收藏与提交）。
+class _ExhibitionEntryCard extends StatelessWidget {
+  const _ExhibitionEntryCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const ValueKey('home-exhibitions-entry'),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+            child: Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF2D5C54), Color(0xFF1B463E)],
+                    ),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: const Icon(
+                    Icons.celebration_rounded,
+                    color: Color(0xFFE4F2E1),
+                    size: 23,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            '漫展日历',
+                            style: TextStyle(
+                              color: scheme.onSurface,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.secondaryContainer,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              '新上线',
+                              style: TextStyle(
+                                color: scheme.onSecondaryContainer,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                height: 1.1,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '找同城展会、收藏下一场见面，也可以提交你发现的活动',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 11.5,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: scheme.secondaryContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 18,
+                    color: scheme.onSecondaryContainer,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
