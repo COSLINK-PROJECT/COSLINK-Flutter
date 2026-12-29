@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:coslink_flutter/core/api/api_client.dart';
 import 'package:coslink_flutter/core/auth/auth_repository.dart';
@@ -439,6 +441,161 @@ void main() {
           ),
         ),
       );
+    });
+  });
+
+  group('图片消息与已读回执', () {
+    test('LastMessage 识别图片类型并在预览中加 [图片] 前缀', () {
+      final imageOnly = LastMessage.fromJson({
+        'body': '',
+        'type': 'image',
+        'sender_id': 7,
+        'read_at': null,
+        'created_at': '2026-12-29T10:00:00Z',
+      });
+      expect(imageOnly.isImage, isTrue);
+      expect(imageOnly.body, '');
+      expect(imageOnly.readAt, isNull);
+
+      final item = ConversationItem.fromJson(
+        _conversationJson(
+          lastMessage: {
+            'body': '夜景',
+            'type': 'image',
+            'sender_id': 7,
+            'created_at': '2026-12-29T10:00:00Z',
+          },
+        ),
+      );
+      expect(item.preview(7), '我：[图片] 夜景');
+      expect(item.preview(9), '[图片] 夜景');
+
+      final plain = ConversationItem.fromJson(
+        _conversationJson(
+          lastMessage: {
+            'body': '你好',
+            'sender_id': 9,
+            'created_at': '2026-12-29T10:00:00Z',
+          },
+        ),
+      );
+      expect(plain.lastMessage!.isImage, isFalse);
+      expect(plain.preview(7), '你好');
+    });
+
+    test('ChatMessage 解析 type/read_at 并保留旧字段兼容', () {
+      final image = ChatMessage.fromJson({
+        'id': 31,
+        'sender_id': 7,
+        'type': 'image',
+        'body': '夜景',
+        'read_at': '2026-12-29T10:06:00Z',
+        'created_at': '2026-12-29T10:05:00Z',
+      });
+      expect(image.isImage, isTrue);
+      expect(image.body, '夜景');
+      expect(image.readAt, '2026-12-29T10:06:00Z');
+
+      final legacy = ChatMessage.fromJson({
+        'id': 32,
+        'sender_id': 9,
+        'body': '好的',
+        'created_at': '2026-12-29T10:07:00Z',
+      });
+      expect(legacy.isImage, isFalse);
+      expect(legacy.readAt, isNull);
+      expect(legacy.body, '好的');
+    });
+
+    test('sendImage 上传 multipart image 与可选说明文字', () async {
+      final result = await _signedInAuth((request) {
+        return envelope({
+          'id': 31,
+          'sender_id': 7,
+          'type': 'image',
+          'body': '夜景',
+          'read_at': null,
+          'created_at': '2026-12-29T10:05:00Z',
+        });
+      });
+      final repo = MessageRepository(result.auth);
+      final bytes = Uint8List.fromList([1, 2, 3, 4]);
+      final sent = await repo.sendImage(5, bytes, body: '  夜景\n');
+      expect(sent.id, 31);
+      expect(sent.isImage, isTrue);
+      expect(sent.body, '夜景');
+      final call = result.transport.requests.last;
+      expect(call.method, 'POST');
+      expect(call.path, 'conversations/5/messages');
+      expect(call.bearer, 'access-1');
+      expect(call.body, isNull);
+      expect(call.form?.fields, {'body': '夜景'});
+      expect(call.form?.file?.field, 'image');
+      expect(call.form?.file?.bytes, [1, 2, 3, 4]);
+
+      // 纯图片：说明文字可省略为空串。
+      await repo.sendImage(5, bytes);
+      expect(result.transport.requests.last.form?.fields, {'body': ''});
+    });
+
+    test('sendImage 校验会话、图片大小与说明字数，不发请求', () async {
+      final result = await _signedInAuth((request) => envelope(_messageJson()));
+      final repo = MessageRepository(result.auth);
+      final before = result.transport.requests.length;
+      final bytes = Uint8List.fromList([1, 2, 3]);
+      await expectLater(repo.sendImage(0, bytes), throwsArgumentError);
+      await expectLater(repo.sendImage(5, Uint8List(0)), throwsArgumentError);
+      await expectLater(
+        repo.sendImage(5, Uint8List(2 * 1024 * 1024 + 1)),
+        throwsArgumentError,
+      );
+      await expectLater(
+        repo.sendImage(5, bytes, body: 'a' * 2001),
+        throwsArgumentError,
+      );
+      expect(result.transport.requests.length, before);
+    });
+
+    test('image 通过成员接口读取私有图片并解码 Data URL', () async {
+      final payload = base64Encode([9, 8, 7]);
+      final result = await _signedInAuth((request) async {
+        expect(request.method, 'GET');
+        expect(request.path, 'conversations/5/messages/31/image');
+        expect(request.bearer, 'access-1');
+        return envelope({'image': 'data:image/jpeg;base64,$payload'});
+      });
+      final repo = MessageRepository(result.auth);
+      final bytes = await repo.image(5, 31);
+      expect(bytes, [9, 8, 7]);
+
+      await expectLater(repo.image(0, 31), throwsArgumentError);
+      await expectLater(repo.image(5, 0), throwsArgumentError);
+
+      final bad = await _signedInAuth(
+        (request) async => envelope({'image': 'https://evil.test/x.jpg'}),
+      );
+      await expectLater(
+        MessageRepository(bad.auth).image(5, 31),
+        throwsA(isA<ApiException>()),
+      );
+    });
+
+    test('read 支持 through_id 只回执到指定消息，省略时全部已读', () async {
+      final result = await _signedInAuth((request) => envelope({'unread': 1}));
+      final repo = MessageRepository(result.auth);
+      await repo.read(5, throughId: 9);
+      var call = result.transport.requests.last;
+      expect(call.method, 'POST');
+      expect(call.path, 'conversations/5/read');
+      expect(call.body, {'through_id': 9});
+
+      await repo.read(5);
+      call = result.transport.requests.last;
+      expect(call.body, isEmpty);
+
+      final before = result.transport.requests.length;
+      await expectLater(repo.read(5, throughId: 0), throwsArgumentError);
+      expect(result.transport.requests.length, before);
     });
   });
 }

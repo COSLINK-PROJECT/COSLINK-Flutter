@@ -37,17 +37,23 @@ class ConversationPeer {
 class LastMessage {
   const LastMessage({
     required this.body,
+    this.isImage = false,
+    this.readAt,
     required this.senderId,
     required this.createdAt,
   });
 
   final String body;
+  final bool isImage;
+  final String? readAt;
   final int senderId;
   final String createdAt;
 
   factory LastMessage.fromJson(Map<String, dynamic> json) {
     return LastMessage(
       body: asString(json['body']),
+      isImage: json['type'] == 'image',
+      readAt: asNullableString(json['read_at']),
       senderId: asInt(json['sender_id']),
       createdAt: asString(json['created_at']),
     );
@@ -76,7 +82,8 @@ class ConversationItem {
     final last = lastMessage;
     if (last == null) return '还没有消息，打个招呼吧';
     final prefix = myUserId != null && last.senderId == myUserId ? '我：' : '';
-    return '$prefix${last.body.replaceAll('\n', ' ').trim()}';
+    final image = last.isImage ? '[图片] ' : '';
+    return '$prefix$image${last.body.replaceAll('\n', ' ').trim()}'.trimRight();
   }
 
   factory ConversationItem.fromJson(Map<String, dynamic> json) {
@@ -117,12 +124,16 @@ class ChatMessage {
     required this.id,
     required this.senderId,
     required this.body,
+    this.isImage = false,
+    this.readAt,
     required this.createdAt,
   });
 
   final int id;
   final int senderId;
   final String body;
+  final bool isImage;
+  final String? readAt;
   final String createdAt;
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
@@ -130,6 +141,8 @@ class ChatMessage {
       id: asInt(json['id']),
       senderId: asInt(json['sender_id']),
       body: asString(json['body']),
+      isImage: json['type'] == 'image',
+      readAt: asNullableString(json['read_at']),
       createdAt: asString(json['created_at']),
     );
   }

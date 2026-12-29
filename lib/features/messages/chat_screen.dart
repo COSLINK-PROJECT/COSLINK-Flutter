@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:typed_data';
+
+import '../../shared/widgets/photo_picker.dart';
+import 'private_photo.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -50,6 +54,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   String? _error;
   String? _loadError;
   int _markedPeerMessageId = 0;
+  Uint8List? _photo;
   String _draft = '';
   int _loadGeneration = 0;
 
@@ -95,6 +100,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _loadError = null;
     _markedPeerMessageId = 0;
     _draft = '';
+    _photo = null;
     _draftController.clear();
     if (signedIn && !state.restoring && userId != null) {
       // 首次进入已登录态时预填一次草稿；退出重登或轮询不再覆盖用户输入。
@@ -253,10 +259,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _pickPhoto() async {
+    final generation = _loadGeneration;
+    final bytes = await showModalBottomSheet<Uint8List>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: PhotoPicker(
+            label: '从相册选择',
+            onPicked: (bytes) => Navigator.pop(sheet, bytes),
+          ),
+        ),
+      ),
+    );
+    if (mounted && generation == _loadGeneration && bytes != null) {
+      setState(() => _photo = bytes);
+    }
+  }
+
   Future<void> _send() async {
     if (_sending) return;
     final text = _draft.trim();
-    if (text.isEmpty) return;
+    final photo = _photo;
+    if (text.isEmpty && photo == null) return;
     if (messageCodePointLength(text) > maxMessageLength) {
       setState(() {
         _error = '消息最多 $maxMessageLength 个字符';
@@ -271,11 +297,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _error = null;
     });
     try {
-      final sent = await repo.send(widget.conversationId, text);
+      final sent = photo == null
+          ? await repo.send(widget.conversationId, text)
+          : await repo.sendImage(widget.conversationId, photo, body: text);
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _messages = mergeMessages(_messages ?? const <ChatMessage>[], [sent]);
         _draft = '';
+        _photo = null;
         _draftController.clear();
         _sending = false;
       });
@@ -302,7 +331,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     if (newestPeer == 0 || newestPeer <= _markedPeerMessageId) return;
     try {
-      await repo.read(widget.conversationId);
+      if (!_isForeground || ModalRoute.of(context)?.isCurrent != true) return;
+      await repo.read(widget.conversationId, throughId: newestPeer);
       if (!mounted || _myUserId != uid) return;
       if (newestPeer > _markedPeerMessageId) {
         _markedPeerMessageId = newestPeer;
@@ -572,6 +602,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
         for (var index = 0; index < list.length; index++)
           _MessageBubble(
+            showReceipt:
+                list[index].senderId == myUserId &&
+                (index == list.length - 1 ||
+                    list[index + 1].senderId != myUserId),
+            photo: list[index].isImage
+                ? PrivatePhoto(
+                    key: ValueKey('$_myUserId:${list[index].id}'),
+                    load: () =>
+                        _repo!.image(widget.conversationId, list[index].id),
+                  )
+                : null,
             message: list[index],
             mine: list[index].senderId == myUserId,
             showTime: _shouldShowTime(
@@ -594,6 +635,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             style: TextStyle(color: scheme.error, fontSize: 12.5),
           ),
         ),
+      if (_photo != null)
+        Row(
+          children: [
+            const SizedBox(width: 16),
+            PhotoPreview(_photo!, width: 60, height: 60),
+            TextButton(
+              onPressed: _sending ? null : () => setState(() => _photo = null),
+              child: const Text('移除图片'),
+            ),
+          ],
+        ),
       if (length > 1800)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -608,6 +660,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            IconButton(
+              tooltip: '添加图片',
+              icon: const Icon(Icons.image_outlined),
+              onPressed: _sending ? null : _pickPhoto,
+            ),
             Expanded(
               child: TextField(
                 controller: _draftController,
@@ -623,7 +680,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             SizedBox(
               height: 52,
               child: FilledButton(
-                onPressed: _sending || _draft.trim().isEmpty ? null : _send,
+                onPressed: _sending || (_draft.trim().isEmpty && _photo == null)
+                    ? null
+                    : _send,
                 style: FilledButton.styleFrom(
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(22),
@@ -652,11 +711,15 @@ String _initialDraftOf(String? input) {
 
 class _MessageBubble extends StatelessWidget {
   const _MessageBubble({
+    required this.photo,
+    required this.showReceipt,
     required this.message,
     required this.mine,
     required this.showTime,
   });
 
+  final Widget? photo;
+  final bool showReceipt;
   final ChatMessage message;
   final bool mine;
   final bool showTime;
@@ -687,6 +750,11 @@ class _MessageBubble extends StatelessWidget {
               ),
             ),
           ),
+        if (mine)
+          Text(
+            message.readAt == null ? '未读' : '已读',
+            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+          ),
         Container(
           constraints: const BoxConstraints(maxWidth: 280),
           margin: const EdgeInsets.only(bottom: 4),
@@ -700,9 +768,21 @@ class _MessageBubble extends StatelessWidget {
               bottomRight: const Radius.circular(20),
             ),
           ),
-          child: Text(
-            message.body,
-            style: TextStyle(color: foreground, fontSize: 14.5, height: 1.4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ?photo,
+              if (message.body.isNotEmpty)
+                Text(
+                  message.body,
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: 14.5,
+                    height: 1.4,
+                  ),
+                ),
+            ],
           ),
         ),
       ],

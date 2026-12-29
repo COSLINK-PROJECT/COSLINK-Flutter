@@ -1,8 +1,12 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import '../../core/api/api_client.dart';
 import '../../core/auth/auth_repository.dart';
 import '../../core/utils/json_utils.dart';
 import 'message_models.dart';
 
-/// 站内私信仓库，与 PHP `ConversationController` 一一对应；当前不含 WebSocket。
+/// 站内私信仓库，与 PHP `ConversationController` 一一对应。
 class MessageRepository {
   MessageRepository(this._auth);
 
@@ -92,8 +96,45 @@ class MessageRepository {
     return ChatMessage.fromJson(data);
   }
 
+  Future<ChatMessage> sendImage(
+    int conversationId,
+    Uint8List jpeg, {
+    String body = '',
+  }) async {
+    final text = body.trim();
+    if (conversationId < 1 ||
+        jpeg.isEmpty ||
+        jpeg.length > 2 * 1024 * 1024 ||
+        messageCodePointLength(text) > maxMessageLength) {
+      throw ArgumentError('请检查会话、图片大小和说明文字');
+    }
+    return ChatMessage.fromJson(
+      await _auth.upload(
+        'conversations/$conversationId/messages',
+        fields: {'body': text},
+        file: MultipartFile(field: 'image', bytes: jpeg),
+      ),
+    );
+  }
+
+  Future<Uint8List> image(int conversationId, int messageId) async {
+    if (conversationId < 1 || messageId < 1) throw ArgumentError('无效的图片消息');
+    final data = await _auth.authorized(
+      'conversations/$conversationId/messages/$messageId/image',
+    );
+    const prefix = 'data:image/jpeg;base64,';
+    final payload = asString(data['image']);
+    if (!payload.startsWith(prefix) || payload.length == prefix.length) {
+      throw const ApiException('图片不可用');
+    }
+    return base64Decode(payload.substring(prefix.length));
+  }
+
   /// POST /conversations/{id}/read；把对方发给自己的未读消息标为已读，返回剩余未读数。
-  Future<int> read(int conversationId) async {
+  Future<int> read(int conversationId, {int? throughId}) async {
+    if (throughId != null && throughId < 1) {
+      throw ArgumentError.value(throughId);
+    }
     if (conversationId <= 0) {
       throw ArgumentError.value(
         conversationId,
@@ -104,7 +145,7 @@ class MessageRepository {
     final data = await _auth.authorized(
       'conversations/$conversationId/read',
       method: 'POST',
-      body: const <String, dynamic>{},
+      body: {'through_id': ?throughId},
     );
     return asInt(data['unread']);
   }
