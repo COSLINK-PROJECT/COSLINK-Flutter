@@ -32,6 +32,42 @@ class _ConversationsPanelState extends State<ConversationsPanel> {
   String? _error;
   int _generation = 0;
 
+  StreamSubscription<String>? _events;
+  Timer? _debounce;
+  int _sync = 0;
+
+  @override
+  void dispose() {
+    _events?.cancel();
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _syncFirst() async {
+    if (_loadingMore || _items == null) return;
+    final generation = _generation;
+    final sync = ++_sync;
+    try {
+      final result = await _repo!.list();
+      if (!mounted ||
+          generation != _generation ||
+          sync != _sync ||
+          _loadingMore) {
+        return;
+      }
+      setState(() {
+        _total = result.total;
+        final seen = result.items.map((item) => item.id).toSet();
+        _items = [
+          ...result.items,
+          if (_page > 1) ..._items!.where((item) => !seen.contains(item.id)),
+        ];
+      });
+    } catch (_) {
+      // Keep the last good page while offline.
+    }
+  }
+
   bool? _lastSignedIn;
   int? _lastUserId;
 
@@ -46,6 +82,22 @@ class _ConversationsPanelState extends State<ConversationsPanel> {
     _lastSignedIn = signedIn;
     _lastUserId = userId;
     if (!changed) return;
+    _events?.cancel();
+    _debounce?.cancel();
+    if (signedIn) {
+      _events = auth.repository.inbox?.stream.listen((event) {
+        if (!const {
+          'sync',
+          'message.received',
+          'message.read',
+          'conversation.updated',
+        }.contains(event)) {
+          return;
+        }
+        _debounce?.cancel();
+        _debounce = Timer(const Duration(milliseconds: 200), _syncFirst);
+      });
+    }
 
     _generation++;
     _items = null;
@@ -102,7 +154,9 @@ class _ConversationsPanelState extends State<ConversationsPanel> {
       final result = await repo.list(page: next);
       if (!mounted || generation != _generation) return;
       setState(() {
-        _items = <ConversationItem>[...?_items, ...result.items];
+        _items = {
+          for (final item in [...?_items, ...result.items]) item.id: item,
+        }.values.toList();
         _total = result.total;
         _page = next;
         _loadingMore = false;

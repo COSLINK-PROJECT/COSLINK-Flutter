@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'inbox_events.dart';
 import '../api/api_client.dart';
 import '../models/user.dart';
 import '../utils/json_utils.dart';
@@ -21,7 +24,36 @@ class AuthRepository {
   final ApiTransport transport;
   final SessionStore _store;
 
+  InboxEvents? _inbox;
+  InboxEvents? get inbox {
+    final api = transport;
+    final session = _session;
+    if (api is! HttpApi || session == null) return null;
+    return _inbox ??= InboxEvents(() async {
+      final url = InboxEvents.endpoint(Uri.parse(api.baseUrl));
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 6);
+      try {
+        return await WebSocket.connect(
+          url.toString(),
+          customClient: client,
+          headers: {
+            HttpHeaders.authorizationHeader: 'Bearer ${session.tokens.access}',
+          },
+        ).timeout(const Duration(seconds: 10));
+      } finally {
+        client.close(force: true);
+      }
+    });
+  }
+
   _Session? _session;
+  void _replaceSession(_Session? next) {
+    _inbox?.dispose();
+    _inbox = null;
+    _session = next;
+  }
+
   Future<Tokens>? _refreshFlight;
 
   bool get signedIn => _session != null;
@@ -30,7 +62,7 @@ class AuthRepository {
   Future<User?> restore() async {
     final saved = await _store.read();
     if (saved == null) return null;
-    _session = _Session(saved, true);
+    _replaceSession(_Session(saved, true));
     return me();
   }
 
@@ -297,7 +329,7 @@ class AuthRepository {
     final user = User.fromJson(asJsonMap(data['user']));
     final tokens = _tokensFrom(data);
     final persistent = await _store.write(tokens);
-    _session = _Session(tokens, persistent);
+    _replaceSession(_Session(tokens, persistent));
     return user;
   }
 
@@ -381,7 +413,7 @@ class AuthRepository {
 
   Future<void> _clear(_Session active) async {
     if (!identical(_session, active)) return;
-    _session = null;
+    _replaceSession(null);
     await _store.clear();
   }
 }

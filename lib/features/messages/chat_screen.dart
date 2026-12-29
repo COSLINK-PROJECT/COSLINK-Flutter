@@ -15,7 +15,7 @@ import 'message_models.dart';
 import 'message_repository.dart';
 
 /// 全屏聊天页：拉取最新一页（升序）与更早历史、发送消息、标记已读。
-/// 无 WebSocket：前台每 6 秒短轮询最新一页并合并，也可手动刷新。
+/// 推送触发 REST 同步；离线时恢复 6 秒轮询。
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
     super.key,
@@ -59,6 +59,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   int _loadGeneration = 0;
 
   Timer? _pollTimer;
+  StreamSubscription<String>? _events;
+  bool _pending = false;
   bool _isForeground = true;
 
   bool? _lastSignedIn;
@@ -86,6 +88,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _lastUserId = userId;
     if (!changed) return;
 
+    _events?.cancel();
+    _pending = false;
+    if (signedIn) {
+      _events = auth.repository.inbox?.stream.listen((event) {
+        if (event == 'sync' ||
+            event.startsWith('message.') ||
+            event == 'conversation.updated') {
+          if (_polling || _sending || _messages == null) {
+            _pending = true;
+          } else {
+            _poll();
+          }
+        }
+      });
+    }
     _signedIn = signedIn;
     _myUserId = userId;
     _stopPolling();
@@ -131,6 +148,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _events?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _stopPolling();
     _scrollController.dispose();
@@ -351,7 +369,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _messages == null) {
       return;
     }
-    _pollTimer = Timer.periodic(_pollInterval, (_) => _poll());
+    if (_pending) _poll();
+    var ticks = 0;
+    _pollTimer = Timer.periodic(_pollInterval, (_) {
+      if (context.auth.repository.inbox?.connected != true ||
+          ++ticks % 10 == 0 ||
+          _pending) {
+        _poll();
+      }
+    });
   }
 
   void _stopPolling() {
@@ -365,6 +391,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final repo = _repo;
     if (repo == null) return;
     final generation = _loadGeneration;
+    _pending = false;
     _polling = true;
     try {
       final thread = await repo.messages(
@@ -384,6 +411,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // 静默轮询失败不打断输入，手动刷新会展示错误。
     } finally {
       _polling = false;
+      if (mounted && _pending) _poll();
     }
   }
 
@@ -467,7 +495,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 1),
                 Text(
-                  '站内私信 · 每 6 秒自动同步',
+                  context.auth.repository.inbox?.connected == true
+                      ? '站内私信 · 实时同步'
+                      : '站内私信 · 每 6 秒自动同步',
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
                     fontSize: 11.5,
@@ -750,7 +780,7 @@ class _MessageBubble extends StatelessWidget {
               ),
             ),
           ),
-        if (mine)
+        if (showReceipt)
           Text(
             message.readAt == null ? '未读' : '已读',
             style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),

@@ -41,6 +41,48 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
   String? _notice;
   int _reload = 0;
 
+  StreamSubscription<String>? _events;
+  Timer? _debounce;
+  int _sync = 0;
+
+  @override
+  void dispose() {
+    _events?.cancel();
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _syncFirst() async {
+    if (_markingAll || _markingId != null || _loadingMore || _items == null) {
+      return;
+    }
+    final generation = _reload;
+    final sync = ++_sync;
+    try {
+      final result = await _repo.list(category: _category);
+      if (!mounted ||
+          generation != _reload ||
+          sync != _sync ||
+          _markingAll ||
+          _markingId != null ||
+          _loadingMore) {
+        return;
+      }
+      setState(() {
+        _unread = result.unread;
+        _unreadCounts = result.unreadCounts;
+        _total = result.total;
+        final seen = result.items.map((item) => item.id).toSet();
+        _items = [
+          ...result.items,
+          if (_page > 1) ..._items!.where((item) => !seen.contains(item.id)),
+        ];
+      });
+    } catch (_) {
+      // Keep the last good page while offline.
+    }
+  }
+
   bool? _lastSignedIn;
   int? _lastUserId;
 
@@ -55,6 +97,22 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
     _lastSignedIn = signedIn;
     _lastUserId = userId;
     if (!changed) return;
+    _events?.cancel();
+    _debounce?.cancel();
+    if (signedIn) {
+      _events = auth.repository.inbox?.stream.listen((event) {
+        if (!const {
+          'sync',
+          'notification.created',
+          'booking.updated',
+          'notification.read',
+        }.contains(event)) {
+          return;
+        }
+        _debounce?.cancel();
+        _debounce = Timer(const Duration(milliseconds: 200), _syncFirst);
+      });
+    }
     _resetState();
     if (signedIn) {
       _loadFirst();
@@ -121,7 +179,9 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
       final result = await _repo.list(page: next, category: category);
       if (!mounted || reload != _reload) return;
       setState(() {
-        _items = <NotificationItem>[...?_items, ...result.items];
+        _items = {
+          for (final item in [...?_items, ...result.items]) item.id: item,
+        }.values.toList();
         _unread = result.unread;
         _total = result.total;
         _unreadCounts = result.unreadCounts;
@@ -150,6 +210,7 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
     if (_markingAll || _unread == 0) return;
     final reload = _reload;
     setState(() {
+      _sync++;
       _markingAll = true;
       _error = null;
       _notice = null;
@@ -189,6 +250,7 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
     }
     final reload = _reload;
     setState(() {
+      _sync++;
       _markingId = item.id;
       _error = null;
       _notice = null;

@@ -16,8 +16,9 @@ COSLINK 的 Flutter 移动端客户端（Android 优先），由原 Kotlin/Jetpa
 | 档期 | 设置通用或绑定服务的可预约时段（日期+时间+15–1440 分钟，本地时区转带偏移 ISO 8601）、查看占用与预约编号、已占用不可删除 | `GET /schedules/mine`、`POST /schedules`、`DELETE /schedules/{id}`、`GET /creators/{profileId}/schedules` |
 | 预约 | 选择套餐与公开档期、联系人/电话/备注校验、幂等键创建、409 自动刷新档期；我的预约/接单管理、7 种状态筛选、分页、详情快照与时间线、按身份与状态展示可执行动作（接受/拒绝/取消/开始/完成/争议）、每动作独立幂等键重试、预约内「联系对方」；已完成预约可评价（1–5 星 + 1–500 字、幂等键重试、409/404 自动刷新详情） | `POST /bookings`、`GET /bookings`、`GET /bookings/{id}`、`POST /bookings/{id}/accept\|reject\|cancel\|start\|complete\|dispute`、`POST /bookings/{id}/reviews` |
 | 评价 | 预约详情：服务完成后客户提交 1–5 星评价（内容 1–500 字、幂等键、失败保留输入、409/404 重新拉取）；已评价展示星级/内容/时间与「已公开展示 / 已被平台隐藏（原因）」状态，时间线记录评价；创作者中心「收到的评价」：公开评分汇总、全部收到条数、隐藏原因与分页加载；通知新增 `booking_reviewed` / `review_moderation` 标签 | `POST /bookings/{id}/reviews`、`GET /creators/me/reviews` |
-| 通知 | 未读/总数、全部标为已读、单条已读后打开关联预约、分页、刷新；点击失败不阻断跳转 | `GET /notifications`、`POST /notifications/read` |
-| 私信 | 会话列表（未读汇总、99+ 徽标、最后消息预览、分页）；全屏聊天：6 秒前台短轮询、`before_id` 加载更早、发送（1–2000 码点）、已读回执（仅对方最新消息 id 增大时提交） | `GET /conversations`、`POST /conversations`、`GET/POST /conversations/{id}/messages`、`POST /conversations/{id}/read` |
+| 通知 | 通知中心：全部 / 互动 / 预约 / 系统分类与分类未读角标、未读总数、单品/全部标为已读、分页、刷新；点击先标已读再按目标跳转：预约详情、社区动态详情、关注者私信（关注通知）；互动/系统/举报处理等服务端原因原样展示 | `GET /notifications?page=&category=`、`POST /notifications/read` |
+| 私信 | 会话列表（未读汇总、99+ 徽标、最后消息预览含「[图片]」、分页、实时刷新）；全屏聊天：图片消息（相册选图、可选说明、私有接口按成员权限读取、点击放大）、文本 1–2000 码点、`before_id` 加载更早、已读状态（自己最新消息显示已读/未读，`through_id` 分段回执，仅会话在前台时提交）、WebSocket 实时推送 + REST 补偿 + 断线回退轮询 | `GET /conversations`、`POST /conversations`、`GET/POST /conversations/{id}/messages`、`GET /conversations/{id}/messages/{messageId}/image`、`POST /conversations/{id}/read`、`WS /ws` |
+| 关注与私信入口 | 公开创作者主页展示粉丝数与关注态，支持关注/取消关注（登录后操作，游客展开内嵌登录卡片，幂等）、「私信 TA」创建或复用会话进入聊天；对端关闭私信时提示服务端原因 | `GET /creators/{id}`、`POST/DELETE /users/{id}/follow`、`POST /conversations` |
 | 社区 | 游客匿名浏览「最新动态」，登录后「我的动态」（含 hidden/removed 状态）；发布文字+单图（本地压缩 JPEG）；详情：点赞/取消、评论、删除动态/评论（作者权限确认）、举报动态/评论（422/409 保留弹窗说明）、返回自动刷新 | `GET /community/posts`、`GET /community/posts/{id}`、`GET /community/posts/{id}/comments`、`GET /community/mine`、`POST/DELETE /community/posts/{id}`、`POST/DELETE /community/posts/{id}/like`、`POST /community/posts/{id}/comments`、`DELETE /community/comments/{id}`、`POST /community/reports` |
 
 商品市场与服务市场分开，商品和漫展均通过首页进入，不新增底栏。
@@ -64,14 +65,17 @@ android/app/src/main/kotlin/.../MainActivity.kt
 - **账号与设备（2.1）**：登录支持邮箱/手机号 + 密码，以及验证码登录（手机号默认短信、可切邮箱）；注册、验证码登录、找回密码共用六位验证码，发送后本地 `EMAIL_DRIVER=file` / `SMS_DRIVER=file` 分别写入 PHP `runtime/mail`、`runtime/sms`。注册/登录/刷新携带 `X-Device-Name` 与 `X-Platform`，服务端记录设备；设置页列出当前账号有效会话（当前设备标记、设备名/平台/IP/最近活跃/登录时间），可逐个撤销或「退出其他设备」，当前设备撤销会被服务端拒绝（422）。隐私设置两项：关闭「允许他人向我发起新私信」后他人新建会话返回 422「对方未开放私信」，已有会话和预约联系不受影响；开启「在创作者主页公开个人城市」后公开主页显示「所在城市」，服务城市始终展示。注销账号须输入当前密码并二次确认，成功后服务端匿名化资料、释放邮箱/手机号并撤销全部会话，本地清除登录态；原邮箱/手机号可重新注册；密码错误保留登录并展示服务端说明。
 
 - **幂等**：创建预约与每个预约状态动作都生成 `Idempotency-Key`。表单/选择变化时轮换；同参数重试、401 重放复用同一键；409/404 后清除该动作键并刷新详情。创建预约 409 时刷新公开档期。
-- **对话**：聊天页前台（`resumed`）每 6 秒短轮询最新一页，按 id 去重升序合并；上滑/按钮用 `before_id` 加载更早；仅当对方最新消息 id 大于已回执值时调用 `/read`；轮询失败静默，手动刷新/发送失败展示错误。无 WebSocket。
+- **通知**：`NotificationPage` 解析 `unread_counts` 与 `category`，`NotificationItem` 兼容旧响应的 `booking_id` 跳转兜底并携带 `actor`/`target_type`/`target_id`。分类切换会重新拉取第一页；已读回执返回 `{updated, unread, unread_counts}`，面板据此同步总未读与分类角标。标签保留社区/漫展/评价已有映射（`community_like` 社区点赞、`community_comment` 社区评论、`follow` 新增关注、`booking_reviewed` 收到评价、`review_moderation` 评价处理）。
+- **对话**：聊天页前台（`resumed`）优先使用 `InboxEvents`（WebSocket 只读提示，握手带 Bearer 令牌，断线指数退避重连，前台每 15 秒触发补偿），收到 `message.received`/`message.read`/`conversation.updated` 后通过 REST 拉取最新一页并按 id 去重升序合并；WebSocket 不可用或断线时仍每 6 秒短轮询，聊天页轮询节流为连接正常时每 60 秒兜底一次；上滑/按钮用 `before_id` 加载更早；仅当对方最新消息 id 大于已回执值且会话在前台时调用 `/read`（携带 `through_id`）；轮询失败静默，手动刷新/发送失败展示错误。WebSocket 地址默认由 API 地址推导（http→ws 同主机 `:8081/ws`），真机/反代可用 `--dart-define=COSLINK_WS_URL=ws://host/ws` 覆盖；关闭实时服务不影响消息与通知可用性。
+- **图片消息**：选图复用 `PhotoPicker`（本地压缩 JPEG ≤2MB），发送走 multipart `body` + `image`；历史/摘要不携带图片数据，仅返回 `type=image` 与可选说明文字；聊天页通过 `GET /conversations/{id}/messages/{messageId}/image` 按成员权限拉取 `data:image/jpeg;base64,...` 后本地解码显示，不构造公开 URL；图片消息可单独发送或附带说明文字。
+- **关注与私信**：公开创作者主页使用 `optional()` 读取，登录时带令牌返回 `followed_by_me`；关注/取消关注调用幂等接口并以响应更新关注态与粉丝数；登录态变化后自动重拉主页；游客点击关注/私信会展开内嵌 `AuthForm`，登录成功后收起并刷新。
 - **社区**：游客只读，登录写入；未登录点赞/评论/举报不发请求，而是在操作区展开内嵌 `AuthForm`，登录成功后自动重拉帖子与评论（刷新 `liked_by_me`/`is_mine`/`can_delete`）；举报 422/409 保留弹窗展示服务端原因；删除帖子/评论后同步计数并刷新列表。
-- **图片**：接口返回的封面/社区图是 `data:image/jpeg;base64,...`，头像字段是原始 base64；选图经 Android 原生压缩为 JPEG（最长边 1800、≤2MB），上传为 multipart（`avatar` / `evidence` / `image`）。调试构建或 `--dart-define=COSLINK_DEBUG_SAMPLES=true` 时，选图按钮旁出现「调试示例图」（`assets/sample.jpg`，为 APKSim 无系统相册场景准备）。
+- **图片**：接口返回的封面/社区图是 `data:image/jpeg;base64,...`，头像字段是原始 base64；选图经 Android 原生压缩为 JPEG（最长边 1800、≤2MB），上传为 multipart（`avatar` / `evidence` / `image`）。私信图片由服务端重编码为最长边 1280 的 JPEG 并私有存储，客户端只通过会话成员接口按消息 id 读取。调试构建或 `--dart-define=COSLINK_DEBUG_SAMPLES=true` 时，选图按钮旁出现「调试示例图」（`assets/sample.jpg`，为 APKSim 无系统相册场景准备）。
 - **外观**：设置页可选跟随系统/浅色/深色，持久化到本地偏好；所有新页面使用 `Theme.of(context).colorScheme`，品牌深绿渐变卡片在亮暗主题下均保持可读。
 
 ## 本地开发与运行
 
-要求：Flutter SDK（`/Volumes/Samsung/vibetools/flutter`，Dart 3.14+）、JDK 21、Android SDK（compileSdk 由 Flutter 提供），本地 PHP API 0.7.0 及以上。
+要求：Flutter SDK（`/Volumes/Samsung/vibetools/flutter`，Dart 3.14+）、JDK 21、Android SDK（compileSdk 由 Flutter 提供），本地 PHP API 0.7.0 及以上。实时推送为可选：后端启动 `php scripts/ws.php start`（默认 `ws://127.0.0.1:8081/ws`）；未启动时客户端自动回退短轮询，图片消息、关注、通知与已读不受影响。
 
 ```sh
 cd /Volumes/Samsung/VibeCoding/COSLINK/COSLINK-Flutter
@@ -119,7 +123,9 @@ PUB_HOSTED_URL=https://pub.flutter-io.cn \
 /Volumes/Samsung/vibetools/flutter/bin/flutter --no-version-check test
 ```
 
-单元测试覆盖：金额/码点/时间/档期 ISO 格式化、核心模型解析、multipart 编码、`AuthRepository`（并发 401 单飞刷新、重放、多地址回退、上传重放、公开读匿名降级、临时会话、改密/登出清理）、`CreatorRepository`（含创作者资料修改与错误透传）、`AuthController` 创作者资料更新，以及各功能仓库的请求方法/查询参数/幂等头/错误透传（使用 `test/support/fake_transport.dart` 的进程内替身，不发真实网络请求）。`test/widget_test.dart` 覆盖液态玻璃底栏切换、社区模型与时间格式化。
+单元测试覆盖：金额/码点/时间/档期 ISO 格式化、核心模型解析、multipart 编码、`AuthRepository`（并发 401 单飞刷新、重放、多地址回退、上传重放、公开读匿名降级、临时会话、改密/登出清理）、`CreatorRepository`（含创作者资料修改与错误透传）、`AuthController` 创作者资料更新，以及各功能仓库的请求方法/查询参数/幂等头/错误透传（使用 `test/support/fake_transport.dart` 的进程内替身，不发真实网络请求）。`test/widget_test.dart` 覆盖液态玻璃底栏切换、社区模型与时间格式化。2.8 额外覆盖：`test/notifications_test.dart`（通知分类/标签/actor 与跳转目标兼容、回执与分类未读）、`test/follow_test.dart`（关注/取关请求与校验）、`test/messages_test.dart`（图片消息 multipart、私有图片读取与 `through_id` 回执）、`test/messaging_ui_test.dart`（通知面板分类筛选与已读、关注通知打开会话、互动通知进入动态详情、创作者主页关注/取关/私信与游客内嵌登录）。
+
+可选真机/真后端联调：`tool/inbox_live_test.dart` 会在隔离测试库上使用两个真实账号验证「发图片 → 实时收到 → 成员读取图片 → 已读回执 → 点赞通知 → 分类已读」。运行前先启动测试后端与 WebSocket，并设置 `TEST_PORT`、`INBOX_USER_A`、`INBOX_USER_B`、`INBOX_TEST_PASSWORD`（测试账号密码），以及 `--dart-define=COSLINK_WS_URL=ws://127.0.0.1:<WS端口>/ws`；普通 `flutter test` 不会执行该文件。
 
 ## 目录约定
 
