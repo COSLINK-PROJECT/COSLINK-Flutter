@@ -6,10 +6,11 @@ COSLINK 的 Flutter 移动端客户端（Android 优先），由原 Kotlin/Jetpa
 
 | 模块 | 能力 | 对应接口 |
 | --- | --- | --- |
-| 首页 | 品牌主视觉、服务市场入口、PHP API 健康检查（实时 `LIVE/OFFLINE` 与请求 ID） | `GET /health` |
+| 首页 | 品牌主视觉、服务市场与商品市场入口、PHP API 健康检查（实时 `LIVE/OFFLINE` 与请求 ID） | `GET /health` |
 | 认证 | 邮箱验证码注册、邮箱登录、会话恢复、401 单飞刷新轮换、退出、退出其他设备、修改密码；Token 通过 Android Keystore AES-GCM 加密持久化，Keystore 不可用时降级为仅内存会话并提示 | `POST /auth/email/send`、`/auth/register`、`/auth/login`、`/auth/refresh`、`/auth/logout`、`/auth/password`、`/auth/logout-others`、`GET /users/profile` |
 | 我的 | 游客内嵌登录/注册表单；已登录展示头像、昵称、邮箱、城市、简介、认证状态；编辑资料（昵称/城市/简介/头像上传或移除）；设置（跟随系统/浅色/深色外观、退出其他设备、修改密码） | `GET/POST /users/profile`（multipart） |
 | 创作者中心 | 六种身份入驻申请（作品图上传）、审核记录、驳回后修改重提、通过后查看公开主页/编辑资料/发布服务；入口：我的服务、我的档期、接单管理、收到的评价 | `POST /creators/apply`、`GET/PUT /creators/me`、`GET /creators/{id}` |
+| 商品 | 首页「逛逛商品市场」进入；分类、城市、关键词、交易方式、价格区间、排序与分页；详情多图、收藏与联系卖家；「我的」可管理商品与收藏 | `GET /products/categories`、`GET/POST /products`、`GET/PUT/DELETE /products/{id}`、`GET /products/mine`、`POST /products/{id}/submit`、`POST /products/{id}/offline`、`POST /products/{id}/images`、`DELETE /products/{id}/images/{imageId}`、`POST/DELETE /products/{id}/favorite`、`GET /products/favorites/mine`、`POST /conversations` |
 | 服务市场 | 公开浏览：分类筛选、城市、价格区间（元→分）、排序（最新/价格升/降）、分页；服务详情（封面、案例图集、服务范围/方式、套餐、评分汇总与最新评价、收藏按钮、查看全部评价）与公开创作者主页（含评分）；「找创作者」按身份/城市搜索；登录后「收藏的服务」分页列表；从套餐进入预约 | `GET /services/categories`、`GET /services`、`GET /services/{id}`、`GET /services/{id}/reviews`、`GET /services/{id}/favorite`、`POST/DELETE /services/{id}/favorite`、`GET /services/favorites`、`GET /creators`、`GET /creators/{id}` |
 | 创作者服务 | 我的服务：草稿/审核中/已发布/已驳回/已下架；创建/编辑 1–5 个套餐的服务与服务范围、上传/删除封面、管理最多 6 张案例图（仅草稿/驳回/下架可改）、提交审核、重新提交、下架 | `GET /services/mine`、`POST /services`、`PUT /services/{id}`、`POST /services/{id}/submit\|offline`、`POST/DELETE /services/{id}/cover`、`GET/POST /services/{id}/images`、`DELETE /services/{id}/images/{imageId}` |
 | 档期 | 设置通用或绑定服务的可预约时段（日期+时间+15–1440 分钟，本地时区转带偏移 ISO 8601）、查看占用与预约编号、已占用不可删除 | `GET /schedules/mine`、`POST /schedules`、`DELETE /schedules/{id}`、`GET /creators/{profileId}/schedules` |
@@ -19,7 +20,7 @@ COSLINK 的 Flutter 移动端客户端（Android 优先），由原 Kotlin/Jetpa
 | 私信 | 会话列表（未读汇总、99+ 徽标、最后消息预览、分页）；全屏聊天：6 秒前台短轮询、`before_id` 加载更早、发送（1–2000 码点）、已读回执（仅对方最新消息 id 增大时提交） | `GET /conversations`、`POST /conversations`、`GET/POST /conversations/{id}/messages`、`POST /conversations/{id}/read` |
 | 社区 | 游客匿名浏览「最新动态」，登录后「我的动态」（含 hidden/removed 状态）；发布文字+单图（本地压缩 JPEG）；详情：点赞/取消、评论、删除动态/评论（作者权限确认）、举报动态/评论（422/409 保留弹窗说明）、返回自动刷新 | `GET /community/posts`、`GET /community/posts/{id}`、`GET /community/posts/{id}/comments`、`GET /community/mine`、`POST/DELETE /community/posts/{id}`、`POST/DELETE /community/posts/{id}/like`、`POST /community/posts/{id}/comments`、`DELETE /community/comments/{id}`、`POST /community/reports` |
 
-服务市场与商品市场分离：商品、漫展模块与原 Android 客户端一致，尚未实现。
+商品市场与服务市场分开，商品和漫展均通过首页进入，不新增底栏。
 
 ## 技术架构
 
@@ -35,14 +36,14 @@ lib/
     state/
       app_scope.dart             InheritedNotifier 注入 AuthController / ThemeController
       theme_controller.dart      外观模式（0 跟随系统 / 1 浅色 / 2 深色），本地持久化
-    models/                      user / creator_models / service_models / community_models
+    models/                      user / creator_models / service_models / product_models / community_models
     repositories/creator_repository.dart
     utils/                       format（金额/码点/时间/档期 ISO）、json_utils（安全解析）
     theme/coslink_theme.dart     亮/暗 ColorScheme 与输入框、弹窗、SnackBar 样式
     platform/native_bridge.dart  pickImage / 加密会话 / 外观偏好 MethodChannel 封装
   features/
     shell/                       五栏 IndexedStack + 液态玻璃底栏
-    home/ community/ services/ creators/ bookings/ notifications/ messages/ profile/ settings/ auth/
+    home/ community/ products/ services/ creators/ bookings/ notifications/ messages/ profile/ settings/ auth/
   shared/widgets/                DetailScaffold/CoslinkPage/AppTextField/BrandHeroCard、PhotoPicker/PhotoPreview、RemoteOrDataImage、状态视图、AuthorAvatar、液态玻璃底栏
 android/app/src/main/kotlin/.../MainActivity.kt
                                  coslink/native 通道：Keystore AES-GCM（AAD 绑定 API origin）、系统相册选图（本地最长边 1800、JPEG 质量 90/75/55、≤2MB）、外观偏好
@@ -53,6 +54,9 @@ android/app/src/main/kotlin/.../MainActivity.kt
 - 与 Android 端一致：`Authorization: Bearer`、`X-Platform: android`、`Idempotency-Key`（预约创建与状态动作）、`price_fen` 整数分、字段/枚举大小写逐字兼容、时间 ISO 8601 UTC 展示转本地时区。
 
 ## 关键行为
+
+- **商品浏览**：公开读使用 `optional()`；游客收藏或联系卖家时展开登录，登录后重载详情。收藏以接口返回的状态和计数为准，已下架商品不会出现在收藏列表。联系卖家通过 `peer_id` 创建或复用会话，只预填一次可编辑的草稿，不自动发送。
+- **发布商品**：登录即可发布。价格按整数分传输，留空面议；城市为精确匹配的文本，交易方式与审核状态使用字符串枚举。先保存草稿，再逐张上传 JPEG（最多 5 张，首图为封面；服务端存储为 BLOB 并返回 data URL）。上传失败可在当前页面重试，已确认的图片不再上传。提交至少需要一张图，待审核只读；修改已发布商品将转草稿，需重新提交。审核与下架说明在「我的商品」查看，相关通知不自动跳转。
 
 - **会话与刷新**：`AuthRepository` 在 401 时串行单飞调用 `POST /auth/refresh`（一次性 refresh token 只轮换一次），并以新令牌重放原请求一次；并发请求等待同一次刷新结果。刷新或重试仍 401 时清除本机会话；刷新遇到网络错误时保留会话以便重试。公开读（社区）使用 `optional()`，失效令牌自动降级匿名。
 - **加密会话**：`SecureSessionStore` 通过 `coslink/native` 调用 `MainActivity` 的 AndroidKeyStore AES/GCM 实现，AAD 绑定 API origin；写入失败（如模拟器无 Keystore）不落明文，改为仅内存会话并在「我的」页提示 `temporary`。退出/改密时同步清理本地记录。
@@ -100,6 +104,8 @@ FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn PUB_HOSTED_URL=https://pu
 
 ## 验证命令
 
+商品专项：`flutter --no-version-check test test/products_test.dart`，使用 FakeTransport 验证模型、请求、游客登录、筛选分页、收藏、私信草稿、发布上传重试与审核状态操作。
+
 ```sh
 FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn \
 PUB_HOSTED_URL=https://pub.flutter-io.cn \
@@ -133,7 +139,7 @@ PUB_HOSTED_URL=https://pub.flutter-io.cn \
 
 ## 已知边界与后续
 
-1. 商品、漫展模块未迁移（原 Android 客户端也仅为占位）。
+1. 商品与漫展模块已接入；商品交易通过站内私信协商，不含支付或物流。
 2. 聊天的「加载更早」不保留滚动锚点（与原 Android 行为一致）；轮询失败静默，手动刷新才显示错误。
 3. 关注等需求文档内但原客户端未实现的功能不在本次迁移范围；服务评价提交/展示/收到评价、收藏与找创作者已接入（见上表）。
 4. 未实现 Flutter 端线上热更新；开发期可用热重载，正式发布遵循应用商店规则。
