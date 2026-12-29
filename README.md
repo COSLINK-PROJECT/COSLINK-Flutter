@@ -1,69 +1,69 @@
 # COSLINK-Flutter
 
-COSLINK 的 Flutter 最小骨架，面向 Android 端验证新的跨端技术栈。当前版本完成了五个主栏目、酷安风格液态玻璃悬浮底栏，以及社区动态 / 动态详情 / 评论的真实接口展示。
+COSLINK 的 Flutter 移动端客户端（Android 优先），由原 Kotlin/Jetpack Compose 客户端迁移而来。当前版本覆盖账号、个人资料、创作者入驻、服务市场、创作者服务管理、档期、预约、通知、私信、社区完整读写与外观主题，并保留液态玻璃五栏导航与独立详情页路由。
 
-## 当前效果
+## 功能清单
 
-- **首页**：COSLINK 深绿主视觉、服务市场入口、PHP API 实时健康检查。
-- **社区**：从本地 PHP API 读取动态列表，支持搜索、下拉刷新、动态详情与评论列表。
-- **服务 / 消息 / 我的**：高完成度的页面占位，明确标记下一步要接入的能力。
-- **底部导航**：首页 / 社区 / 服务 / 消息 / 我的五栏悬浮液态玻璃底栏，使用真实背景模糊、流动色场、高光镜片与弹性位移。
-- **详情页**：通过独立路由打开，自动隐藏主壳底栏，底部保留评论输入占位。
+| 模块 | 能力 | 对应接口 |
+| --- | --- | --- |
+| 首页 | 品牌主视觉、服务市场入口、PHP API 健康检查（实时 `LIVE/OFFLINE` 与请求 ID） | `GET /health` |
+| 认证 | 邮箱验证码注册、邮箱登录、会话恢复、401 单飞刷新轮换、退出、退出其他设备、修改密码；Token 通过 Android Keystore AES-GCM 加密持久化，Keystore 不可用时降级为仅内存会话并提示 | `POST /auth/email/send`、`/auth/register`、`/auth/login`、`/auth/refresh`、`/auth/logout`、`/auth/password`、`/auth/logout-others`、`GET /users/profile` |
+| 我的 | 游客内嵌登录/注册表单；已登录展示头像、昵称、邮箱、城市、简介、认证状态；编辑资料（昵称/城市/简介/头像上传或移除）；设置（跟随系统/浅色/深色外观、退出其他设备、修改密码） | `GET/POST /users/profile`（multipart） |
+| 创作者中心 | 六种身份入驻申请（作品图上传）、审核记录、驳回后修改重提、通过后查看公开主页/发布服务；入口：我的服务、我的档期、接单管理 | `POST /creators/apply`、`GET /creators/me`、`GET /creators/{id}` |
+| 服务市场 | 公开浏览：分类筛选、城市、价格区间（元→分）、排序（最新/价格升/降）、分页；服务详情（封面、套餐、创作者、价格）与公开创作者主页；从套餐进入预约 | `GET /services/categories`、`GET /services`、`GET /services/{id}`、`GET /creators/{id}` |
+| 创作者服务 | 我的服务：草稿/审核中/已发布/已驳回/已下架；创建/编辑 1–5 个套餐的服务、上传/删除封面、提交审核、重新提交、下架 | `GET /services/mine`、`POST /services`、`PUT /services/{id}`、`POST /services/{id}/submit\|offline`、`POST/DELETE /services/{id}/cover` |
+| 档期 | 设置通用或绑定服务的可预约时段（日期+时间+15–1440 分钟，本地时区转带偏移 ISO 8601）、查看占用与预约编号、已占用不可删除 | `GET /schedules/mine`、`POST /schedules`、`DELETE /schedules/{id}`、`GET /creators/{profileId}/schedules` |
+| 预约 | 选择套餐与公开档期、联系人/电话/备注校验、幂等键创建、409 自动刷新档期；我的预约/接单管理、7 种状态筛选、分页、详情快照与时间线、按身份与状态展示可执行动作（接受/拒绝/取消/开始/完成/争议）、每动作独立幂等键重试、预约内「联系对方」 | `POST /bookings`、`GET /bookings`、`GET /bookings/{id}`、`POST /bookings/{id}/accept\|reject\|cancel\|start\|complete\|dispute` |
+| 通知 | 未读/总数、全部标为已读、单条已读后打开关联预约、分页、刷新；点击失败不阻断跳转 | `GET /notifications`、`POST /notifications/read` |
+| 私信 | 会话列表（未读汇总、99+ 徽标、最后消息预览、分页）；全屏聊天：6 秒前台短轮询、`before_id` 加载更早、发送（1–2000 码点）、已读回执（仅对方最新消息 id 增大时提交） | `GET /conversations`、`POST /conversations`、`GET/POST /conversations/{id}/messages`、`POST /conversations/{id}/read` |
+| 社区 | 游客匿名浏览「最新动态」，登录后「我的动态」（含 hidden/removed 状态）；发布文字+单图（本地压缩 JPEG）；详情：点赞/取消、评论、删除动态/评论（作者权限确认）、举报动态/评论（422/409 保留弹窗说明）、返回自动刷新 | `GET /community/posts`、`GET /community/posts/{id}`、`GET /community/posts/{id}/comments`、`GET /community/mine`、`POST/DELETE /community/posts/{id}`、`POST/DELETE /community/posts/{id}/like`、`POST /community/posts/{id}/comments`、`DELETE /community/comments/{id}`、`POST /community/reports` |
 
-## 接口映射
+服务市场与商品市场分离：商品、漫展模块与原 Android 客户端一致，尚未实现。
 
-默认 API 地址：
-
-```text
-http://10.0.2.2:8000/api/v1
-```
-
-按 `AGENTS.md`，APKSim / Android 模拟器优先使用 `10.0.2.2`。当传输层无法连接时，开发环境会再尝试 `http://127.0.0.1:8000/api/v1` 作为兜底；两者都失败时页面会显示实际错误，不会假装已连通。可在构建时通过 `--dart-define=COSLINK_API_BASE=...` 覆盖主地址。
-
-| 页面 | 方法 | 路径 | 状态 |
-| --- | --- | --- | --- |
-| 首页健康检查 | GET | `/health` | 已真实调用 |
-| 社区动态列表 | GET | `/community/posts?page=1` | 已真实调用 |
-| 动态详情 | GET | `/community/posts/{id}` | 已真实调用 |
-| 评论列表 | GET | `/community/posts/{id}/comments?page=1` | 已真实调用 |
-| 发布 / 登录 / 点赞写入 / 评论写入 / 举报提交 | - | - | 当前为交互占位，下一步接入 |
-
-详情页的点赞切换目前只修改本地 UI 状态，并明确提示“写接口将在后续接入”。
-
-## 目录结构
+## 技术架构
 
 ```text
 lib/
-  main.dart                         应用入口
-  app.dart                          MaterialApp、主题与系统栏样式
+  main.dart / app.dart           入口与 AppScope（账号 + 外观控制器）、亮/暗主题
   core/
-    api/api_client.dart             Dart HttpClient 封装、超时与错误转换
-    models/community_models.dart    社区接口模型
-    theme/coslink_theme.dart        COSLINK 设计色板与 ThemeData
-    utils/format.dart               相对时间、头像首字
+    api/api_client.dart          HttpApi（JSON/multipart、信封解析、多地址回退）、ApiException/TransportException、failureMessage、MultipartFile/Form
+    auth/
+      session_store.dart         SecureSessionStore（MethodChannel → Android Keystore AES-GCM）/ MemorySessionStore（测试）
+      auth_repository.dart       令牌持久化、单飞刷新、401 重放、公开读匿名降级、multipart 重放
+      auth_controller.dart       AccountState 与登录/注册/资料/密码/创作者申请等动作（对齐 Android AuthViewModel）
+    state/
+      app_scope.dart             InheritedNotifier 注入 AuthController / ThemeController
+      theme_controller.dart      外观模式（0 跟随系统 / 1 浅色 / 2 深色），本地持久化
+    models/                      user / creator_models / service_models / community_models
+    repositories/creator_repository.dart
+    utils/                       format（金额/码点/时间/档期 ISO）、json_utils（安全解析）
+    theme/coslink_theme.dart     亮/暗 ColorScheme 与输入框、弹窗、SnackBar 样式
+    platform/native_bridge.dart  pickImage / 加密会话 / 外观偏好 MethodChannel 封装
   features/
-    shell/main_shell.dart           五栏 IndexedStack + 悬浮底栏
-    home/home_screen.dart           首页与健康检查
-    community/                      社区、动态详情与动态/评论组件
-    services/services_screen.dart   服务占位页
-    messages/messages_screen.dart   消息占位页
-    profile/profile_screen.dart     我的占位页
-  shared/widgets/
-    liquid_glass_bottom_bar.dart    液态玻璃五栏导航
-    data_image.dart                 Data URL / 网络图片解码与显示
-    state_views.dart                通用标题、空状态、错误卡片、骨架屏
-    author_avatar.dart              作者渐变首字头像
+    shell/                       五栏 IndexedStack + 液态玻璃底栏
+    home/ community/ services/ creators/ bookings/ notifications/ messages/ profile/ settings/ auth/
+  shared/widgets/                DetailScaffold/CoslinkPage/AppTextField/BrandHeroCard、PhotoPicker/PhotoPreview、RemoteOrDataImage、状态视图、AuthorAvatar、液态玻璃底栏
+android/app/src/main/kotlin/.../MainActivity.kt
+                                 coslink/native 通道：Keystore AES-GCM（AAD 绑定 API origin）、系统相册选图（本地最长边 1800、JPEG 质量 90/75/55、≤2MB）、外观偏好
 ```
 
-架构采用轻量分层：`core` 负责网络、模型、主题和工具；`features` 按功能独立分目录；`shared` 放复用组件。最小骨架只使用 Flutter 自带能力与 `StatefulWidget`，没有引入第三方状态管理或 UI 依赖，便于后续按需要演进到 Riverpod / Bloc。
+- 状态管理不引入第三方依赖：`AuthController` / `ThemeController` 为 `ChangeNotifier`，通过 `AppScope`（`InheritedNotifier`）注入；详情页用根 `Navigator.push` 覆盖全屏，天然隐藏底栏。
+- 网络层只有 `dart:io HttpClient`：先试 `COSLINK_API_BASE`（默认 `http://10.0.2.2:8000/api/v1`），传输失败回退 `http://127.0.0.1:8000/api/v1`；HTTP 业务错误直接抛出并透传服务端中文 `message`。
+- 与 Android 端一致：`Authorization: Bearer`、`X-Platform: android`、`Idempotency-Key`（预约创建与状态动作）、`price_fen` 整数分、字段/枚举大小写逐字兼容、时间 ISO 8601 UTC 展示转本地时区。
 
-## 本地开发
+## 关键行为
 
-Flutter SDK 安装位置：
+- **会话与刷新**：`AuthRepository` 在 401 时串行单飞调用 `POST /auth/refresh`（一次性 refresh token 只轮换一次），并以新令牌重放原请求一次；并发请求等待同一次刷新结果。刷新或重试仍 401 时清除本机会话；刷新遇到网络错误时保留会话以便重试。公开读（社区）使用 `optional()`，失效令牌自动降级匿名。
+- **加密会话**：`SecureSessionStore` 通过 `coslink/native` 调用 `MainActivity` 的 AndroidKeyStore AES/GCM 实现，AAD 绑定 API origin；写入失败（如模拟器无 Keystore）不落明文，改为仅内存会话并在「我的」页提示 `temporary`。退出/改密时同步清理本地记录。
+- **幂等**：创建预约与每个预约状态动作都生成 `Idempotency-Key`。表单/选择变化时轮换；同参数重试、401 重放复用同一键；409/404 后清除该动作键并刷新详情。创建预约 409 时刷新公开档期。
+- **对话**：聊天页前台（`resumed`）每 6 秒短轮询最新一页，按 id 去重升序合并；上滑/按钮用 `before_id` 加载更早；仅当对方最新消息 id 大于已回执值时调用 `/read`；轮询失败静默，手动刷新/发送失败展示错误。无 WebSocket。
+- **社区**：游客只读，登录写入；未登录点赞/评论/举报不发请求，而是在操作区展开内嵌 `AuthForm`，登录成功后自动重拉帖子与评论（刷新 `liked_by_me`/`is_mine`/`can_delete`）；举报 422/409 保留弹窗展示服务端原因；删除帖子/评论后同步计数并刷新列表。
+- **图片**：接口返回的封面/社区图是 `data:image/jpeg;base64,...`，头像字段是原始 base64；选图经 Android 原生压缩为 JPEG（最长边 1800、≤2MB），上传为 multipart（`avatar` / `evidence` / `image`）。调试构建或 `--dart-define=COSLINK_DEBUG_SAMPLES=true` 时，选图按钮旁出现「调试示例图」（`assets/sample.jpg`，为 APKSim 无系统相册场景准备）。
+- **外观**：设置页可选跟随系统/浅色/深色，持久化到本地偏好；所有新页面使用 `Theme.of(context).colorScheme`，品牌深绿渐变卡片在亮暗主题下均保持可读。
 
-```text
-/Volumes/Samsung/vibetools/flutter
-```
+## 本地开发与运行
+
+要求：Flutter SDK（`/Volumes/Samsung/vibetools/flutter`，Dart 3.14+）、JDK 21、Android SDK（compileSdk 由 Flutter 提供），本地 PHP API 0.6.0 及以上。
 
 ```sh
 cd /Volumes/Samsung/VibeCoding/COSLINK/COSLINK-Flutter
@@ -72,7 +72,7 @@ PUB_HOSTED_URL=https://pub.flutter-io.cn \
 /Volumes/Samsung/vibetools/flutter/bin/flutter --no-version-check pub get
 ```
 
-热重载调试（需连接设备或模拟器）：
+先按 [PHP 说明](https://github.com/COSLINK-PROJECT/COSLINK-server-tp#本地启动) 启动后端（`127.0.0.1:8000`），然后：
 
 ```sh
 FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn \
@@ -80,32 +80,20 @@ PUB_HOSTED_URL=https://pub.flutter-io.cn \
 /Volumes/Samsung/vibetools/flutter/bin/flutter --no-version-check run
 ```
 
-## 构建 APK
+默认 API 地址为 `http://10.0.2.2:8000/api/v1`（模拟器）；真机或 APKSim 可用 `--dart-define=COSLINK_API_BASE=...` 覆盖。开发环境 `EMAIL_DRIVER=file` 时，验证码写入 PHP 项目的 `runtime/mail/<小写邮箱 SHA-256>.txt`，10 分钟内有效。
 
-确保本地 PHP API 正在 `127.0.0.1:8000` 监听，然后：
+## 构建 APK（APKSim 联调）
 
 ```sh
 cd /Volumes/Samsung/VibeCoding/COSLINK/COSLINK-Flutter
-JAVA_HOME=/opt/homebrew/opt/openjdk@21 \
-ANDROID_HOME=$HOME/Library/Android/sdk \
-FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn \
-PUB_HOSTED_URL=https://pub.flutter-io.cn \
-/Volumes/Samsung/vibetools/flutter/bin/flutter --no-version-check build apk --release
+JAVA_HOME=/opt/homebrew/opt/openjdk@21 ANDROID_HOME=$HOME/Library/Android/sdk \
+FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn PUB_HOSTED_URL=https://pub.flutter-io.cn \
+/Volumes/Samsung/vibetools/flutter/bin/flutter --no-version-check build apk --release \
+  --dart-define=COSLINK_API_BASE=http://127.0.0.1:8000/api/v1 \
+  --dart-define=COSLINK_DEBUG_SAMPLES=true
 ```
 
-产物：
-
-```text
-build/app/outputs/flutter-apk/app-release.apk
-```
-
-APKSim 调试时复制到：
-
-```text
-/Volumes/Samsung/vibetools/apksim-mcp/apps/
-```
-
-并使用 `launch` 的 `window: true` 打开窗口。当前 release 构建使用模板调试签名，仅用于本地演示，正式发布前需要配置独立签名。
+产物：`build/app/outputs/flutter-apk/app-release.apk`；复制到 `/Volumes/Samsung/vibetools/apksim-mcp/apps/` 后用 APKSim 的 `launch`（`window: true`）打开。当前 release 使用模板调试签名，仅用于本地演示，正式发布前需配置独立签名。
 
 > **APKSim 渲染说明**：`AndroidManifest.xml` 中通过 `io.flutter.embedding.android.EnableImpeller=false` 关闭了 Impeller，改用 Skia GL 渲染。当前 APKSim 版本（0.109.0）在 Impeller OpenGLES 下只呈现首帧，后续交互画面不会刷新；改用 Skia 后窗口与截图可实时跟随交互更新。迁回真机发布前可移除该 meta-data 重新评估 Impeller。
 
@@ -121,13 +109,34 @@ PUB_HOSTED_URL=https://pub.flutter-io.cn \
 /Volumes/Samsung/vibetools/flutter/bin/flutter --no-version-check test
 ```
 
-## 下一步
+单元测试覆盖：金额/码点/时间/档期 ISO 格式化、核心模型解析、multipart 编码、`AuthRepository`（并发 401 单飞刷新、重放、多地址回退、上传重放、公开读匿名降级、临时会话、改密/登出清理）、`CreatorRepository`，以及各功能仓库的请求方法/查询参数/幂等头/错误透传（使用 `test/support/fake_transport.dart` 的进程内替身，不发真实网络请求）。`test/widget_test.dart` 覆盖液态玻璃底栏切换、社区模型与时间格式化。
 
-1. 接入登录 / 注册、Token 持久化与游客身份切换。
-2. 对齐 PHP 社区写接口：发布动态、点赞、评论、删除、举报。
-3. 接入服务市场：分类列表、服务详情、预约、订单与评价。
-4. 接入消息会话与通知列表。
-5. 研究 Flutter 原生代码热更新边界；页面逻辑热重载仅适合开发期，正式发布仍按商店规则执行。若以后需要线上热更新，可评估 Shorebird 或自建方案，但当前尚未实现。
+## 目录约定
+
+- 一个功能一个目录：`lib/features/<功能>/` 放页面、模型与仓库；跨功能跳转直接通过固定构造函数的页面 Widget（`ProfileScreen`、`ServicesScreen` 等），不引入集中路由表。
+- `core/` 与 `shared/` 是公共层：新增功能优先复用 `DetailScaffold` / `CoslinkPage` / `AppTextField` / `PhotoPicker` / `Theme.of(context).colorScheme`。
+- 新增 Android 原生能力通过 `MainActivity.kt` 的 `coslink/native` 通道 + `NativeBridge` 暴露，不引入第三方插件依赖（当前 Flutter 侧零第三方运行时依赖，仅 `material_ui`）。
+
+## APKSim 联调记录
+
+已使用 APKSim 0.109.0 运行 `--dart-define=COSLINK_API_BASE=http://127.0.0.1:8000/api/v1 --dart-define=COSLINK_DEBUG_SAMPLES=true` 构建的 `app-release.apk`，连接本地 PHP API（0.6.0）逐项验证：
+
+- 首页健康检查显示 `LIVE` / `API 已连接` 与请求 ID；冷启动后通过 Keystore 加密会话自动恢复登录（无需重新登录）。
+- 邮箱登录、验证码注册（从 `runtime/mail/` 读取验证码）、退出登录均成功，退出后不再出现误报的错误提示。
+- 我的：头像上传（调试示例图 → multipart）、城市/简介保存、头像回显；设置页亮/暗主题切换与持久化、退出其他设备与改密表单渲染。
+- 创作者中心：已通过/已驳回记录与驳回原因、我的服务、我的档期（新建 10:00–11:00 档期成功；已占用档期删除按钮禁用）、编辑服务表单完整预填、公开创作者主页与 TA 的服务。
+- 服务市场 → 服务详情 → 预约：选择套餐与档期、填写电话提交（幂等键）→ 预约详情（待接单/已接受/已拒绝状态、关键时间、时间线、取消/接受/拒绝动作；拒绝必填原因弹窗与校验）。
+- 消息：创作者收到新预约通知并点击「查看预约详情」；客户收到「已接单」通知；私信会话列表显示“我：…”预览，聊天页发送消息并回显。
+- 社区：最新动态/我的动态；发布图文动态（调试示例图上传为 JPEG，详情与列表均正确回显图片）；点赞/取消、评论、评论计数与删除入口；社区列表返回后自动刷新。
+- 未在 APKSim 手工逐项点击的部分（由单元/Widget 测试覆盖）：系统相册原生选图（APKSim 用调试示例图代替验证上传链路）、删除动态/评论、举报 409/422 弹窗、修改密码提交、退出其他设备提交、封面上传/删除、服务新建/保存。
+
+## 已知边界与后续
+
+1. 商品、漫展模块未迁移（原 Android 客户端也仅为占位）。
+2. 聊天的「加载更早」不保留滚动锚点（与原 Android 行为一致）；轮询失败静默，手动刷新才显示错误。
+3. 评价/关注/收藏等需求文档内但原客户端未实现的功能，本次不在迁移范围内。
+4. 未实现 Flutter 端线上热更新；开发期可用热重载，正式发布遵循应用商店规则。
+5. 无在线支付；预约、争议裁决（管理后台）与通知流程与原版本一致。
 
 ## 仓库
 

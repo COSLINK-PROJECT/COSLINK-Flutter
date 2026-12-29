@@ -1,178 +1,185 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/coslink_theme.dart';
+import '../../core/auth/auth_controller.dart';
+import '../../core/models/user.dart';
+import '../../core/state/app_scope.dart';
+import '../../shared/widgets/author_avatar.dart';
+import '../../shared/widgets/data_image.dart';
+import '../../shared/widgets/detail_scaffold.dart';
+import '../../shared/widgets/photo_picker.dart';
 import '../../shared/widgets/state_views.dart';
+import '../auth/auth_form.dart';
+import '../bookings/bookings_screen.dart';
+import '../creators/creator_screen.dart';
+import '../settings/settings_screen.dart';
+import 'edit_profile_screen.dart';
 
+/// 「我的」Tab：恢复登录 / 内嵌登录注册 / 账号资料与常用入口。
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
+  void _open(BuildContext context, Widget page) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 126),
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
+    final state = context.auth.state;
+    final scheme = Theme.of(context).colorScheme;
+
+    final List<Widget> body;
+    if (state.restoring) {
+      body = const [SizedBox(height: 16), _RestoringCard()];
+    } else if (!state.signedIn) {
+      body = const [
+        SizedBox(height: 16),
+        EmptyStateCard(
+          icon: Icons.person_outline_rounded,
+          title: '欢迎来到 COSLINK',
+          message: '登录或注册后即可管理个人资料、预约与创作内容。',
         ),
+        SizedBox(height: 14),
+        AuthForm(),
+      ];
+    } else {
+      body = _signedInBody(context, state);
+    }
+
+    return CoslinkPage(
+      title: '我的',
+      subtitle: '账号与创作足迹',
+      trailing: IconButton(
+        tooltip: '设置',
+        onPressed: () => _open(context, const SettingsScreen()),
+        icon: const Icon(Icons.settings_outlined, size: 21),
+        style: IconButton.styleFrom(
+          backgroundColor: scheme.surface,
+          foregroundColor: scheme.onSurface,
+          side: BorderSide(color: scheme.outline),
+        ),
+      ),
+      children: [
+        ...body,
+        const SizedBox(height: 16),
+        OutlinedButton(
+          onPressed: () =>
+              _open(context, const BookingsScreen(initialRole: 'customer')),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: const Text('我的预约'),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _signedInBody(BuildContext context, AccountState state) {
+    final auth = context.auth;
+    final scheme = Theme.of(context).colorScheme;
+    final user = state.user;
+    final busy = state.busy;
+
+    return [
+      const SizedBox(height: 16),
+      if (user != null) ...[
+        _IdentityCard(user: user),
+        const SizedBox(height: 14),
+        _MenuCard(
+          enabled: !busy,
+          items: [
+            _MenuItem(
+              icon: Icons.edit_outlined,
+              label: '编辑资料',
+              onTap: () => _open(context, const EditProfileScreen()),
+            ),
+            _MenuItem(
+              icon: Icons.star_outline_rounded,
+              label: '创作者中心',
+              onTap: () => _open(context, const CreatorScreen()),
+            ),
+            _MenuItem(
+              icon: Icons.settings_outlined,
+              label: '设置与账号安全',
+              onTap: () => _open(context, const SettingsScreen()),
+            ),
+          ],
+        ),
+      ] else ...[
+        _LoadingProfileCard(busy: busy),
+      ],
+      if (state.temporary) ...[
+        const SizedBox(height: 12),
+        Text(
+          '设备无法安全保存登录信息，本次登录仅在应用运行期间有效。',
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 12.5,
+            height: 1.45,
+          ),
+        ),
+      ],
+      if (state.error != null) ...[
+        const SizedBox(height: 12),
+        Text(
+          state.error!,
+          style: TextStyle(color: scheme.error, fontSize: 13, height: 1.4),
+        ),
+      ],
+      const SizedBox(height: 16),
+      Row(
         children: [
-          PageHeading(
-            title: '我的',
-            subtitle: '账号与创作足迹',
-            trailing: IconButton(
-              tooltip: '设置',
-              onPressed: () => _showPlaceholder(context, '设置'),
-              icon: const Icon(Icons.settings_outlined, size: 21),
-              style: IconButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: CoslinkColors.ink,
-                side: const BorderSide(color: CoslinkColors.line),
-              ),
+          FilledButton.tonal(
+            onPressed: busy ? null : () => auth.refreshProfile(),
+            child: Text(busy ? '处理中…' : '刷新资料'),
+          ),
+          const SizedBox(width: 12),
+          TextButton(
+            onPressed: busy ? null : () => auth.logout(),
+            child: const Text('退出登录'),
+          ),
+        ],
+      ),
+    ];
+  }
+}
+
+class _RestoringCard extends StatelessWidget {
+  const _RestoringCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
+              color: scheme.primary,
             ),
           ),
-          const SizedBox(height: 16),
-          _GuestProfileCard(
-            onLogin: () => _showAuthPlaceholder(context, '登录'),
-            onRegister: () => _showAuthPlaceholder(context, '注册'),
-          ),
-          const SizedBox(height: 13),
-          const Row(
-            children: [
-              Expanded(
-                child: _StatCard(icon: Icons.article_outlined, label: '动态'),
-              ),
-              SizedBox(width: 9),
-              Expanded(
-                child: _StatCard(
-                  icon: Icons.bookmark_border_rounded,
-                  label: '收藏',
-                ),
-              ),
-              SizedBox(width: 9),
-              Expanded(
-                child: _StatCard(
-                  icon: Icons.receipt_long_outlined,
-                  label: '订单',
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 22),
-          const Text(
-            '常用功能',
-            style: TextStyle(
-              color: CoslinkColors.ink,
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: CoslinkColors.line),
-            ),
-            child: Column(
-              children: [
-                _MenuTile(
-                  icon: Icons.dynamic_feed_outlined,
-                  title: '我的动态',
-                  caption: '查看发布过的内容',
-                  onTap: () => _showPlaceholder(context, '我的动态'),
-                ),
-                const Divider(indent: 60, endIndent: 16),
-                _MenuTile(
-                  icon: Icons.bookmark_border_rounded,
-                  title: '我的收藏',
-                  caption: '收藏的灵感与服务',
-                  onTap: () => _showPlaceholder(context, '我的收藏'),
-                ),
-                const Divider(indent: 60, endIndent: 16),
-                _MenuTile(
-                  icon: Icons.receipt_long_outlined,
-                  title: '服务订单',
-                  caption: '预约与交付进度',
-                  onTap: () => _showPlaceholder(context, '服务订单'),
-                ),
-                const Divider(indent: 60, endIndent: 16),
-                _MenuTile(
-                  icon: Icons.settings_outlined,
-                  title: '设置',
-                  caption: '通知、隐私与账号安全',
-                  onTap: () => _showPlaceholder(context, '设置'),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          const Center(
+          const SizedBox(width: 14),
+          Expanded(
             child: Text(
-              'COSLINK Flutter Skeleton · v0.1.0',
+              '正在恢复登录状态…',
               style: TextStyle(
-                color: Color(0xFF8A9992),
-                fontSize: 11,
+                color: scheme.onSurface,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
-                letterSpacing: 0.2,
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showAuthPlaceholder(BuildContext context, String action) {
-    return showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: Icon(
-          action == '登录' ? Icons.login_rounded : Icons.person_add_alt_1_rounded,
-          color: CoslinkColors.primary,
-          size: 34,
-        ),
-        title: Text(
-          '$action账号',
-          style: const TextStyle(fontWeight: FontWeight.w800),
-        ),
-        content: const Text(
-          '当前是游客演示模式。登录、注册与 Token 管理会在下一阶段接入 PHP 鉴权接口。',
-          style: TextStyle(height: 1.55),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            style: FilledButton.styleFrom(
-              backgroundColor: CoslinkColors.primary,
-            ),
-            child: const Text('知道了'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showPlaceholder(BuildContext context, String name) {
-    return showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(
-          Icons.construction_rounded,
-          color: CoslinkColors.primary,
-          size: 34,
-        ),
-        title: Text(name, style: const TextStyle(fontWeight: FontWeight.w800)),
-        content: const Text(
-          '这个入口已经预留，后续会和对应的 PHP 接口一起补齐。',
-          style: TextStyle(height: 1.55),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            style: FilledButton.styleFrom(
-              backgroundColor: CoslinkColors.primary,
-            ),
-            child: const Text('知道了'),
           ),
         ],
       ),
@@ -180,83 +187,105 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
-class _GuestProfileCard extends StatelessWidget {
-  const _GuestProfileCard({required this.onLogin, required this.onRegister});
+class _LoadingProfileCard extends StatelessWidget {
+  const _LoadingProfileCard({required this.busy});
 
-  final VoidCallback onLogin;
-  final VoidCallback onRegister;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
-      clipBehavior: Clip.antiAlias,
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 17),
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2D5C54), Color(0xFF173F37)],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: CoslinkColors.primaryDeep.withAlpha(36),
-            blurRadius: 24,
-            spreadRadius: -6,
-            offset: const Offset(0, 11),
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: Row(
+        children: [
+          if (busy)
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                color: scheme.primary,
+              ),
+            )
+          else
+            Icon(Icons.person_outline_rounded, color: scheme.primary, size: 22),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              '正在获取资料…',
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _IdentityCard extends StatelessWidget {
+  const _IdentityCard({required this.user});
+
+  final User user;
+
+  @override
+  Widget build(BuildContext context) {
+    final avatar = decodeAvatar(user.avatar);
+    final summary = [
+      user.city,
+      user.bio,
+    ].where((part) => part.trim().isNotEmpty).join('  ·  ');
+    const foreground = Color(0xFFF1F8ED);
+
+    return BrandHeroCard(
+      padding: const EdgeInsets.all(22),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  color: Colors.white.withAlpha(22),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withAlpha(42),
-                    width: 1.4,
-                  ),
-                ),
-                child: const Icon(
-                  Icons.person_rounded,
-                  color: Color(0xFFE4F4EC),
-                  size: 30,
-                ),
-              ),
-              const SizedBox(width: 13),
+              if (avatar != null)
+                PhotoPreview(
+                  avatar,
+                  height: 56,
+                  width: 56,
+                  borderRadius: BorderRadius.circular(28),
+                )
+              else
+                AuthorAvatar(name: user.nickname, size: 56),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Row(
-                      children: [
-                        Text(
-                          '游客模式',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        SizedBox(width: 7),
-                        PillTag(
-                          label: '未登录',
-                          background: Color(0x33FFFFFF),
-                          foreground: Color(0xFFE2F2EA),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
                     Text(
-                      '登录后管理动态、收藏与服务订单',
+                      user.nickname,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: foreground,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      user.email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: Colors.white.withAlpha(180),
-                        fontSize: 12,
+                        color: foreground.withAlpha(190),
+                        fontSize: 13,
                       ),
                     ),
                   ],
@@ -264,42 +293,37 @@ class _GuestProfileCard extends StatelessWidget {
               ),
             ],
           ),
+          if (summary.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(
+              summary,
+              style: TextStyle(
+                color: foreground.withAlpha(215),
+                fontSize: 13,
+                height: 1.45,
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
+          Container(height: 1, color: Colors.white.withAlpha(46)),
+          const SizedBox(height: 14),
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: FilledButton(
-                  onPressed: onLogin,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFE4F2E1),
-                    foregroundColor: CoslinkColors.primaryDeep,
-                    minimumSize: const Size.fromHeight(42),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: const Text(
-                    '登录',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
+              Text(
+                user.creator ? '已认证创作者' : '创作者未认证',
+                style: TextStyle(
+                  color: foreground.withAlpha(225),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: onRegister,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: const BorderSide(color: Color(0x55FFFFFF)),
-                    minimumSize: const Size.fromHeight(42),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: const Text(
-                    '注册',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
+              Text(
+                'ID ${user.id}',
+                style: TextStyle(
+                  color: foreground.withAlpha(225),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -310,38 +334,40 @@ class _GuestProfileCard extends StatelessWidget {
   }
 }
 
-class _StatCard extends StatelessWidget {
-  const _StatCard({required this.icon, required this.label});
+class _MenuItem {
+  const _MenuItem({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   final IconData icon;
   final String label;
+  final VoidCallback onTap;
+}
+
+class _MenuCard extends StatelessWidget {
+  const _MenuCard({required this.enabled, required this.items});
+
+  final bool enabled;
+  final List<_MenuItem> items;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 13),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(19),
-        border: Border.all(color: CoslinkColors.line),
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: scheme.outline),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          Icon(icon, color: CoslinkColors.primary, size: 20),
-          const SizedBox(height: 6),
-          const Text(
-            '0',
-            style: TextStyle(
-              color: CoslinkColors.ink,
-              fontSize: 17,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 1),
-          Text(
-            label,
-            style: const TextStyle(color: CoslinkColors.muted, fontSize: 11),
-          ),
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const Divider(indent: 52, endIndent: 14),
+            _MenuTile(item: items[i], enabled: enabled),
+          ],
         ],
       ),
     );
@@ -349,64 +375,42 @@ class _StatCard extends StatelessWidget {
 }
 
 class _MenuTile extends StatelessWidget {
-  const _MenuTile({
-    required this.icon,
-    required this.title,
-    required this.caption,
-    required this.onTap,
-  });
+  const _MenuTile({required this.item, required this.enabled});
 
-  final IconData icon;
-  final String title;
-  final String caption;
-  final VoidCallback onTap;
+  final _MenuItem item;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
+      onTap: enabled ? item.onTap : null,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 11, 12),
+        padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
         child: Row(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: CoslinkColors.mintLight,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(icon, color: CoslinkColors.primary, size: 19),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: CoslinkColors.ink,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    caption,
-                    style: const TextStyle(
-                      color: CoslinkColors.muted,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: Color(0xFF98A69F),
+            Icon(
+              item.icon,
               size: 21,
+              color: enabled
+                  ? scheme.primary
+                  : scheme.onSurfaceVariant.withAlpha(130),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                item.label,
+                style: TextStyle(
+                  color: enabled ? scheme.onSurface : scheme.onSurfaceVariant,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 22,
+              color: scheme.onSurfaceVariant,
             ),
           ],
         ),

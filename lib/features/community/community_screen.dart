@@ -1,12 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/auth/auth_controller.dart';
 import '../../core/models/community_models.dart';
-import '../../core/theme/coslink_theme.dart';
+import '../../core/state/app_scope.dart';
+import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/state_views.dart';
+import 'community_create_screen.dart';
+import 'community_events.dart';
+import 'community_repository.dart';
 import 'post_detail_screen.dart';
 import 'widgets/post_card.dart';
 
+/// 社区动态流：游客可匿名浏览「最新动态」；登录后可切换「我的动态」查看 hidden/removed 状态。
+/// 对应 GET /community/posts 与 GET /community/mine，每页 20 条。
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
 
@@ -15,373 +22,375 @@ class CommunityScreen extends StatefulWidget {
 }
 
 class _CommunityScreenState extends State<CommunityScreen> {
-  final ApiClient _api = ApiClient();
-  final TextEditingController _searchController = TextEditingController();
+  late CommunityRepository _repo;
+  bool _started = false;
+  String? _authKey;
+  bool _lastRestoring = true;
 
-  List<CommunityPost> _posts = const [];
+  String _tab = 'latest';
+  List<CommunityPost>? _items;
   int _total = 0;
-  String _query = '';
+  int _loadedPages = 0;
+  bool _loadingMore = false;
   String? _error;
-  bool _loading = true;
+  int _generation = 0;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    communityContentRevision.addListener(_onCommunityContentChanged);
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
+    communityContentRevision.removeListener(_onCommunityContentChanged);
     super.dispose();
   }
 
-  Future<void> _load({bool fromRefresh = false}) async {
-    if (!fromRefresh) {
-      setState(() {
-        _loading = true;
-        _error = null;
-      });
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.auth;
+    if (!_started) {
+      _started = true;
+      _repo = CommunityRepository(auth.repository);
     }
+    final state = auth.state;
+    final nextKey = '${state.signedIn}:${state.user?.id}';
+    final authChanged = _authKey != nextKey;
+    final restoringChanged = _lastRestoring != state.restoring;
+    if (!authChanged && !restoringChanged) return;
+    _authKey = nextKey;
+    _lastRestoring = state.restoring;
+    if ((!state.signedIn || state.user == null) && _tab == 'mine') {
+      _tab = 'latest';
+    }
+    if (!state.restoring) {
+      _reload();
+    }
+  }
 
+  void _onCommunityContentChanged() {
+    if (!mounted) return;
+    _reload();
+  }
+
+  Future<void> _reload() async {
+    if (!mounted) return;
+    final state = context.auth.state;
+    if (state.restoring) return;
+    if (_tab == 'mine' && (!state.signedIn || state.user == null)) {
+      _tab = 'latest';
+    }
+    final generation = ++_generation;
+    setState(() {
+      _items = null;
+      _total = 0;
+      _loadedPages = 0;
+      _loadingMore = false;
+      _error = null;
+    });
     try {
-      final page = await _api.fetchPosts();
-      if (!mounted) return;
+      final page = _tab == 'mine' ? await _repo.mine() : await _repo.feed();
+      if (!mounted || generation != _generation) return;
       setState(() {
-        _posts = page.items;
+        _items = page.items;
         _total = page.total;
+        _loadedPages = 1;
         _error = null;
-        _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
-      if (fromRefresh && _posts.isNotEmpty) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('刷新失败：$error')));
-        return;
-      }
+      if (!mounted || generation != _generation) return;
       setState(() {
-        _error = error.toString();
-        _loading = false;
+        _error = failureMessage(error);
       });
     }
   }
 
-  List<CommunityPost> get _filteredPosts {
-    final query = _query.trim().toLowerCase();
-    if (query.isEmpty) return _posts;
-    return _posts
-        .where((post) {
-          return post.body.toLowerCase().contains(query) ||
-              post.author.nickname.toLowerCase().contains(query);
-        })
-        .toList(growable: false);
+  Future<void> _loadMore() async {
+    if (_loadingMore) return;
+    final state = context.auth.state;
+    if (_tab == 'mine' && (!state.signedIn || state.user == null)) return;
+    final nextPage = _loadedPages + 1;
+    final generation = _generation;
+    setState(() {
+      _loadingMore = true;
+      _error = null;
+    });
+    try {
+      final page = _tab == 'mine'
+          ? await _repo.mine(page: nextPage)
+          : await _repo.feed(page: nextPage);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _items = mergeCommunityPosts(
+          _items ?? const <CommunityPost>[],
+          page.items,
+        );
+        _total = page.total;
+        _loadedPages = nextPage;
+      });
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _error = failureMessage(error);
+      });
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() {
+          _loadingMore = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _selectTab(String tab) async {
+    if (_tab == tab) return;
+    _tab = tab;
+    await _reload();
   }
 
   Future<void> _openPost(CommunityPost post) async {
+    if (!post.isPublished) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PostDetailScreen(
-          postId: post.id,
-          initialPost: post,
-          apiClient: _api,
-        ),
+        builder: (_) => PostDetailScreen(postId: post.id, initialPost: post),
       ),
     );
-    if (mounted) {
-      await _load(fromRefresh: true);
-    }
+    if (!mounted) return;
+    await _reload();
   }
 
-  Future<void> _showPublishPlaceholder() {
-    return showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(
-          Icons.edit_note_rounded,
-          color: CoslinkColors.primary,
-          size: 34,
-        ),
-        title: const Text(
-          '发布动态',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-        content: const Text(
-          'Flutter 最小骨架先接通动态浏览与评论展示。登录和发帖写入接口会在下一阶段补齐。',
-          style: TextStyle(height: 1.55),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            style: FilledButton.styleFrom(
-              backgroundColor: CoslinkColors.primary,
-            ),
-            child: const Text('知道了'),
-          ),
-        ],
-      ),
+  Future<void> _openCreate() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const CommunityCreateScreen()),
     );
+    if (!mounted) return;
+    await _reload();
   }
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredPosts;
-    return SafeArea(
-      bottom: false,
-      child: RefreshIndicator(
-        color: CoslinkColors.primary,
-        backgroundColor: Colors.white,
-        onRefresh: () => _load(fromRefresh: true),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(
-            parent: BouncingScrollPhysics(),
+    final state = context.auth.state;
+    final scheme = Theme.of(context).colorScheme;
+    return CoslinkPage(
+      title: '社区',
+      subtitle: '分享、发现与交流创作日常',
+      onRefresh: _reload,
+      children: [
+        const SizedBox(height: 16),
+        _CommunityHeroCard(signedIn: state.signedIn, onPublish: _openCreate),
+        if (state.restoring) ...[
+          const SizedBox(height: 14),
+          LinearProgressIndicator(color: scheme.primary),
+          const SizedBox(height: 8),
+          Text(
+            '正在恢复登录状态…',
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
           ),
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 126),
+        ],
+        const SizedBox(height: 14),
+        Row(
           children: [
-            const PageHeading(
-              title: '社区',
-              subtitle: '分享、发现与交流创作日常',
-              trailing: PillTag(label: '真实接口', icon: Icons.cloud_done_rounded),
-            ),
-            const SizedBox(height: 16),
-            _CommunityIntroCard(onPublish: _showPublishPlaceholder),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _searchController,
-              onChanged: (value) => setState(() => _query = value),
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: '搜索动态或作者',
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  color: CoslinkColors.muted,
-                  size: 21,
-                ),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: '清空搜索',
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _query = '');
-                        },
-                        icon: const Icon(Icons.close_rounded, size: 19),
+            Expanded(
+              child: state.signedIn
+                  ? Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        FilterChip(
+                          label: const Text('最新动态'),
+                          selected: _tab == 'latest',
+                          onSelected: (_) => _selectTab('latest'),
+                        ),
+                        FilterChip(
+                          label: const Text('我的动态'),
+                          selected: _tab == 'mine',
+                          onSelected: (_) => _selectTab('mine'),
+                        ),
+                      ],
+                    )
+                  : Text(
+                      '游客可匿名浏览公开动态',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 12.5,
                       ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _loading && _posts.isEmpty ? '最新动态' : '最新动态 · 共 $_total 条',
-                    style: const TextStyle(
-                      color: CoslinkColors.ink,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.2,
                     ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: '刷新动态',
-                  onPressed: _loading ? null : () => _load(),
-                  icon: const Icon(Icons.refresh_rounded, size: 21),
-                  color: CoslinkColors.primary,
-                ),
-              ],
             ),
-            const SizedBox(height: 4),
-            if (_loading && _posts.isEmpty)
-              const SkeletonList(count: 2)
-            else if (_error != null && _posts.isEmpty)
-              ErrorStateCard(message: _error!, onRetry: _load)
-            else if (filtered.isEmpty)
-              EmptyStateCard(
-                icon: _query.isEmpty
-                    ? Icons.forum_outlined
-                    : Icons.search_off_rounded,
-                title: _query.isEmpty ? '还没有动态' : '没有找到相关动态',
-                message: _query.isEmpty
-                    ? '成为第一个分享创作日常的人吧。'
-                    : '换一个关键词，或者清空搜索后再看看。',
-              )
-            else ...[
-              if (_query.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(
-                    '找到 ${filtered.length} 条与“$_query”相关的动态',
-                    style: const TextStyle(
-                      color: CoslinkColors.muted,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ...filtered.map(
-                (post) => Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
-                  child: PostCard(post: post, onTap: () => _openPost(post)),
-                ),
-              ),
-            ],
+            TextButton(
+              onPressed: state.restoring ? null : _reload,
+              child: const Text('刷新'),
+            ),
           ],
         ),
-      ),
+        const SizedBox(height: 8),
+        ..._buildFeed(context, state, scheme),
+      ],
     );
+  }
+
+  List<Widget> _buildFeed(
+    BuildContext context,
+    AccountState state,
+    ColorScheme scheme,
+  ) {
+    final items = _items;
+    if (_error != null && items == null) {
+      return [ErrorStateCard(message: _error!, onRetry: _reload)];
+    }
+    if (items == null) {
+      if (state.restoring) return const <Widget>[];
+      return [
+        const SizedBox(height: 10),
+        Center(
+          child: SizedBox(
+            width: 26,
+            height: 26,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.4,
+              color: scheme.primary,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          '正在加载动态…',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
+        ),
+      ];
+    }
+    if (items.isEmpty) {
+      return [
+        EmptyStateCard(
+          icon: Icons.forum_outlined,
+          title: _tab == 'mine' ? '你还没有发布动态' : '还没有动态',
+          message: _tab == 'mine'
+              ? '发布后会显示在这里，也可以随时了解审核状态。'
+              : '成为第一个分享的人，发一条动态试试。',
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          onPressed: state.restoring ? null : _openCreate,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+          child: const Text('发布动态'),
+        ),
+      ];
+    }
+    final tabLabel = _tab == 'mine' ? '我的动态' : '最新动态';
+    final remaining = _total - items.length;
+    return [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Text(
+          '$tabLabel · 共 $_total 条',
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      ...items.map(
+        (post) => Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: PostCard(
+            post: post,
+            onTap: post.isPublished ? () => _openPost(post) : null,
+          ),
+        ),
+      ),
+      if (_error != null) ...[
+        Text(
+          _error!,
+          style: TextStyle(color: scheme.error, fontSize: 12.5, height: 1.45),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          onPressed: _loadingMore ? null : _loadMore,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(46),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: const Text('重试加载更多'),
+        ),
+        const SizedBox(height: 8),
+      ],
+      if (_loadingMore) ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: LinearProgressIndicator(color: scheme.primary),
+        ),
+        const SizedBox(height: 8),
+      ],
+      if (remaining > 0)
+        OutlinedButton(
+          onPressed: _loadingMore ? null : _loadMore,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: Text(_loadingMore ? '加载中…' : '加载更多（剩余 $remaining 条）'),
+        ),
+    ];
   }
 }
 
-class _CommunityIntroCard extends StatelessWidget {
-  const _CommunityIntroCard({required this.onPublish});
+/// 深绿品牌卡：标题、说明与发布入口（游客为「登录后发布动态」，进入发帖页内嵌登录）。
+class _CommunityHeroCard extends StatelessWidget {
+  const _CommunityHeroCard({required this.signedIn, required this.onPublish});
 
+  final bool signedIn;
   final VoidCallback onPublish;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2D5C54), Color(0xFF173F37)],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: CoslinkColors.primaryDeep.withAlpha(34),
-            blurRadius: 22,
-            spreadRadius: -6,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Stack(
+    return BrandHeroCard(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Positioned(
-            right: -36,
-            top: -42,
-            child: Container(
-              width: 138,
-              height: 138,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0xFF8EE0BE).withAlpha(18),
-                border: Border.all(
-                  color: Colors.white.withAlpha(22),
-                  width: 12,
-                ),
-              ),
+          const Text(
+            '分享此刻的光影',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -0.3,
             ),
           ),
-          Positioned(
-            right: 40,
-            bottom: -54,
-            child: Container(
-              width: 108,
-              height: 108,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.white.withAlpha(10),
-              ),
+          const SizedBox(height: 9),
+          Text(
+            '发布摄影日常与创作灵感，点赞、评论，也可以把不合适的内容交给管理员审核。',
+            style: TextStyle(
+              color: Colors.white.withAlpha(190),
+              fontSize: 12.5,
+              height: 1.55,
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(19, 18, 17, 17),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        '分享此刻的光影',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                    ),
-                    Material(
-                      color: const Color(0xFFE4F2E1),
-                      borderRadius: BorderRadius.circular(14),
-                      child: InkWell(
-                        onTap: onPublish,
-                        borderRadius: BorderRadius.circular(14),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.add_rounded,
-                                size: 16,
-                                color: CoslinkColors.primaryDeep,
-                              ),
-                              SizedBox(width: 3),
-                              Text(
-                                '发布',
-                                style: TextStyle(
-                                  color: CoslinkColors.primaryDeep,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 9),
-                Text(
-                  '发布摄影日常与创作灵感，点赞、评论，也可以把不合适的内容交给管理员审核。',
-                  style: TextStyle(
-                    color: Colors.white.withAlpha(188),
-                    fontSize: 12.5,
-                    height: 1.55,
-                  ),
-                ),
-                const SizedBox(height: 13),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withAlpha(16),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white.withAlpha(24)),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.info_outline_rounded,
-                        size: 15,
-                        color: Colors.white.withAlpha(190),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          '游客模式 · 当前动态来自本地 PHP API',
-                          style: TextStyle(
-                            color: Colors.white.withAlpha(190),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: onPublish,
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: Text(signedIn ? '发布动态' : '登录后发布动态'),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFE4F2E1),
+              foregroundColor: const Color(0xFF173C34),
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
           ),
         ],

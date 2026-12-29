@@ -3,16 +3,25 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+/// 解码 `data:image/...;base64,...` 或原始 base64（头像）为字节。
 Uint8List? decodeDataImage(String? source) {
-  if (source == null || !source.startsWith('data:')) return null;
-  final comma = source.indexOf(',');
-  if (comma < 0 || comma == source.length - 1) return null;
+  if (source == null) return null;
+  final value = source.trim();
+  if (value.isEmpty || value == 'null') return null;
   try {
-    return base64Decode(source.substring(comma + 1));
+    if (value.startsWith('data:')) {
+      final comma = value.indexOf(',');
+      if (comma < 0 || comma == value.length - 1) return null;
+      return base64Decode(value.substring(comma + 1));
+    }
+    return base64Decode(value);
   } on FormatException {
     return null;
   }
 }
+
+/// 头像字段返回原始 base64（非 data URL）；统一走 [decodeDataImage] 兼容两种形式。
+Uint8List? decodeAvatar(String? source) => decodeDataImage(source);
 
 class RemoteOrDataImage extends StatelessWidget {
   const RemoteOrDataImage({
@@ -32,6 +41,7 @@ class RemoteOrDataImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = source?.trim();
     if (value == null || value.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
 
     Widget child;
     final bytes = decodeDataImage(value);
@@ -58,7 +68,14 @@ class RemoteOrDataImage extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: borderRadius,
-      child: SizedBox(width: double.infinity, height: height, child: child),
+      child: SizedBox(
+        width: double.infinity,
+        height: height,
+        child: DefaultTextStyle.merge(
+          style: TextStyle(color: scheme.onSurfaceVariant),
+          child: child,
+        ),
+      ),
     );
   }
 }
@@ -70,18 +87,22 @@ class _ImageFallback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       height: height,
-      color: const Color(0xFFEAF0E8),
+      color: scheme.surfaceContainerHighest,
       alignment: Alignment.center,
-      child: const Column(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.image_not_supported_outlined, color: Color(0xFF7D9088)),
-          SizedBox(height: 6),
+          Icon(
+            Icons.image_not_supported_outlined,
+            color: scheme.onSurfaceVariant,
+          ),
+          const SizedBox(height: 6),
           Text(
             '图片暂时无法显示',
-            style: TextStyle(fontSize: 12, color: Color(0xFF7D9088)),
+            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
           ),
         ],
       ),

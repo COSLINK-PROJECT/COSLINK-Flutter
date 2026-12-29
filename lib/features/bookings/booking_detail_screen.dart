@@ -1,0 +1,767 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/api/api_client.dart';
+import '../../core/models/service_models.dart';
+import '../../core/state/app_scope.dart';
+import '../../core/utils/format.dart';
+import '../../core/utils/json_utils.dart';
+import '../../shared/widgets/detail_scaffold.dart';
+import '../auth/auth_form.dart';
+import '../messages/chat_screen.dart';
+import 'booking_models.dart';
+import 'booking_repository.dart';
+import 'booking_status_badge.dart';
+
+const _heroInk = Color(0xFFF1F8ED);
+
+/// 预约详情：状态机动作（幂等键）、进度时间线、关键时间与站内私信入口。
+class BookingDetailScreen extends StatefulWidget {
+  const BookingDetailScreen({super.key, required this.bookingId});
+
+  final int bookingId;
+
+  @override
+  State<BookingDetailScreen> createState() => _BookingDetailScreenState();
+}
+
+class _BookingDetailScreenState extends State<BookingDetailScreen> {
+  BookingDetail? _detail;
+  String? _error;
+  String? _actionError;
+  String? _notice;
+  bool _busy = false;
+  bool _contacting = false;
+  String? _contactError;
+  BookingAction? _pending;
+  String _pendingReason = '';
+  // 每个动作单独一个幂等键：重试（含 401 / 网络错误）复用，状态冲突时丢弃。
+  final Map<String, String> _actionKeys = <String, String>{};
+  int _generation = 0;
+
+  bool _authObserved = false;
+  bool _lastSignedIn = false;
+  bool _lastRestoring = true;
+
+  @override
+  void dispose() {
+    _generation++;
+    super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final state = context.auth.state;
+    if (_authObserved &&
+        state.signedIn == _lastSignedIn &&
+        state.restoring == _lastRestoring) {
+      return;
+    }
+    _authObserved = true;
+    _lastSignedIn = state.signedIn;
+    _lastRestoring = state.restoring;
+    if (state.signedIn && !state.restoring) {
+      unawaited(_load(fromDependency: true));
+    } else {
+      _generation++;
+      _detail = null;
+      _error = null;
+      _actionError = null;
+      _notice = null;
+      _contactError = null;
+      _busy = false;
+      _contacting = false;
+      _pending = null;
+      _pendingReason = '';
+      _actionKeys.clear();
+    }
+  }
+
+  Future<void> _load({bool fromDependency = false}) async {
+    if (!mounted) return;
+    final auth = context.auth;
+    if (!auth.state.signedIn || auth.state.restoring) return;
+    final generation = ++_generation;
+    if (fromDependency) {
+      _error = null;
+    } else {
+      setState(() => _error = null);
+    }
+    try {
+      final loaded = await BookingRepository(auth.repository)
+          .detail(widget.bookingId);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _detail = loaded;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() => _error = failureMessage(error));
+    }
+  }
+
+  Future<void> _perform(BookingAction action, String reason) async {
+    if (_busy) return;
+    final target = _pending ?? action;
+    final auth = context.auth;
+    final key = _actionKeys.putIfAbsent(target.key, newIdempotencyKey);
+    setState(() {
+      _busy = true;
+      _actionError = null;
+      _notice = null;
+      _pending = null;
+    });
+    try {
+      final updated = await BookingRepository(auth.repository)
+          .transition(widget.bookingId, target.key, reason, key);
+      if (!mounted) return;
+      _actionKeys.remove(target.key);
+      setState(() {
+        _detail = updated;
+        _pending = null;
+        _pendingReason = '';
+        _notice = '已${target.label}';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      final conflict =
+          error is ApiException && (error.status == 409 || error.status == 404);
+      setState(() {
+        _actionError = failureMessage(error);
+        if (conflict) {
+          _pending = null;
+          _pendingReason = '';
+        }
+      });
+      if (conflict) {
+        _actionKeys.remove(target.key);
+        unawaited(_load());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _promptAction(BookingAction action) async {
+    if (_busy) return;
+    _pending = action;
+    _pendingReason = '';
+    if (action.allowsReason) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (dialogContext, setDialogState) {
+              final canConfirm =
+                  !_busy &&
+                  (!action.requiresReason || _pendingReason.trim().isNotEmpty);
+              return AlertDialog(
+                title: Text(action.label),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      action.requiresReason
+                          ? '请填写原因（1–500 字），将记录在预约日志中并通知对方。'
+                          : '可填写原因（最多 500 字）；留空时由系统记录默认原因。',
+                      style: TextStyle(
+                        color: Theme.of(dialogContext)
+                            .colorScheme
+                            .onSurfaceVariant,
+                        fontSize: 12.5,
+                        height: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    AppTextField(
+                      label: action.requiresReason ? '原因（必填）' : '原因（可选）',
+                      enabled: !_busy,
+                      maxLength: 500,
+                      maxLines: 3,
+                      onChanged: (value) {
+                        _pendingReason = value;
+                        setDialogState(() {});
+                      },
+                    ),
+                  ],
+                ),
+                actions: <Widget>[
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () {
+                            _pending = null;
+                            _pendingReason = '';
+                            Navigator.of(dialogContext).pop(false);
+                          },
+                    child: const Text('暂不操作'),
+                  ),
+                  TextButton(
+                    onPressed: canConfirm
+                        ? () {
+                            _pending = action;
+                            Navigator.of(dialogContext).pop(true);
+                          }
+                        : null,
+                    child: Text('确认${action.label}'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+      if (!mounted) return;
+      if (confirmed == true) {
+        await _perform(action, _pendingReason);
+      } else {
+        _pending = null;
+        _pendingReason = '';
+      }
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text('${action.label}？'),
+          content: const Text('确认后将更新预约状态并通知对方。'),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () {
+                _pending = null;
+                Navigator.of(dialogContext).pop(false);
+              },
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () {
+                _pending = action;
+                Navigator.of(dialogContext).pop(true);
+              },
+              child: const Text('确认'),
+            ),
+          ],
+        );
+      },
+    );
+    if (!mounted) return;
+    if (confirmed == true) {
+      await _perform(action, '');
+    } else {
+      _pending = null;
+      _pendingReason = '';
+    }
+  }
+
+  Future<void> _contact(int peerId) async {
+    if (_contacting || _busy) return;
+    final auth = context.auth;
+    setState(() {
+      _contacting = true;
+      _contactError = null;
+    });
+    try {
+      // POST /conversations 会复用双方已有会话，再进入全屏聊天页。
+      final data = await auth.repository.authorized(
+        'conversations',
+        method: 'POST',
+        body: <String, dynamic>{'peer_id': peerId},
+      );
+      final cid = asInt(data['id']);
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ChatScreen(conversationId: cid),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _contactError = failureMessage(error));
+    } finally {
+      if (mounted) {
+        setState(() => _contacting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final state = context.auth.state;
+    final item = _detail;
+    final userId = state.user?.id;
+    final isCustomer =
+        userId != null && item != null && userId == item.customer.id;
+    final isCreator =
+        userId != null && item != null && userId == item.creator.id;
+    final actions = item == null
+        ? const <BookingAction>[]
+        : availableBookingActions(
+            item.status,
+            isCustomer: isCustomer,
+            isCreator: isCreator,
+          );
+    final peerId = item == null
+        ? null
+        : (isCustomer
+              ? item.creator.id
+              : (isCreator ? item.customer.id : null));
+    final children = <Widget>[];
+
+    if (state.restoring) {
+      children.addAll(<Widget>[
+        const LinearProgressIndicator(),
+        const SizedBox(height: 12),
+        Text(
+          '正在恢复登录状态…',
+          style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
+        ),
+      ]);
+    } else if (!state.signedIn) {
+      children.addAll(<Widget>[
+        Text(
+          '登录后即可查看预约详情并处理预约。',
+          style: TextStyle(color: scheme.onSurfaceVariant, height: 1.5),
+        ),
+        const SizedBox(height: 14),
+        const AuthForm(),
+      ]);
+    } else if (item == null && _error != null) {
+      children.addAll(<Widget>[
+        Text(_error!, style: TextStyle(color: scheme.error, height: 1.5)),
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(
+            onPressed: _busy ? null : () => unawaited(_load()),
+            child: const Text('重试'),
+          ),
+        ),
+      ]);
+    } else if (item == null) {
+      children.add(const LinearProgressIndicator());
+    } else {
+      children.addAll(_buildContent(context, scheme, item, actions, peerId));
+    }
+
+    return PopScope(
+      canPop: !_busy && !_contacting,
+      child: DetailScaffold(title: '预约详情', children: children),
+    );
+  }
+
+  List<Widget> _buildContent(
+    BuildContext context,
+    ColorScheme scheme,
+    BookingDetail item,
+    List<BookingAction> actions,
+    int? peerId,
+  ) {
+    final textTheme = Theme.of(context).textTheme;
+    final children = <Widget>[];
+
+    children.add(
+      BrandHeroCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    item.bookingNo,
+                    style: textTheme.labelLarge?.copyWith(
+                      color: _heroInk,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                BookingStatusBadge(status: item.status),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              item.serviceTitle,
+              style: textTheme.headlineSmall?.copyWith(
+                color: _heroInk,
+                fontWeight: FontWeight.w800,
+                height: 1.2,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${item.packageName}  ·  ${item.quote}  ·  ${item.durationMinutes} 分钟',
+              style: textTheme.bodyMedium?.copyWith(color: _heroInk),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              formatTimeRange(item.bookingStartAt, item.bookingEndAt),
+              style: textTheme.titleMedium?.copyWith(
+                color: _heroInk,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (_busy) {
+      children.add(const SizedBox(height: 12));
+      children.add(const LinearProgressIndicator());
+    }
+    if (_notice != null) {
+      children.add(const SizedBox(height: 12));
+      children.add(
+        Text(
+          _notice!,
+          style: TextStyle(
+            color: scheme.primary,
+            fontWeight: FontWeight.w600,
+            height: 1.5,
+          ),
+        ),
+      );
+    }
+    if (_actionError != null) {
+      children.add(const SizedBox(height: 10));
+      children.add(
+        Text(_actionError!, style: TextStyle(color: scheme.error, height: 1.5)),
+      );
+    }
+    if (_error != null) {
+      children.add(const SizedBox(height: 10));
+      children.add(
+        Text(_error!, style: TextStyle(color: scheme.error, height: 1.5)),
+      );
+    }
+
+    children.add(const SizedBox(height: 14));
+    children.add(
+      _SectionCard(
+        title: '预约信息',
+        children: <Widget>[
+          _InfoRow(
+            label: '服务城市',
+            value: item.city.trim().isEmpty ? '—' : item.city,
+          ),
+          _InfoRow(label: '服务方式', value: serviceModeLabel(item.serviceMode)),
+          _InfoRow(label: '下单时间', value: formatDateTime(item.createdAt)),
+          _InfoRow(label: '最近更新', value: formatDateTime(item.updatedAt)),
+        ],
+      ),
+    );
+
+    children.add(const SizedBox(height: 12));
+    final creatorName = item.creator.name.trim().isEmpty
+        ? '—'
+        : item.creator.name;
+    final creatorValue =
+        '$creatorName${item.creator.role.trim().isNotEmpty ? '  ·  ${item.creator.role}' : ''}';
+    children.add(
+      _SectionCard(
+        title: '联系人与备注',
+        children: <Widget>[
+          _InfoRow(label: '联系人', value: item.contact.name),
+          _InfoRow(label: '联系电话', value: item.contact.phone),
+          _InfoRow(
+            label: '客户',
+            value: item.customer.name.trim().isEmpty ? '—' : item.customer.name,
+          ),
+          _InfoRow(label: '创作者', value: creatorValue),
+          if (item.customerNote.trim().isNotEmpty) ...<Widget>[
+            Divider(height: 18, color: scheme.outline),
+            Text(
+              '客户备注',
+              style: textTheme.labelMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              item.customerNote,
+              style: textTheme.bodyMedium?.copyWith(height: 1.5),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    if (peerId != null) {
+      children.add(const SizedBox(height: 12));
+      children.add(
+        _SectionCard(
+          title: '站内私信',
+          children: <Widget>[
+            Text(
+              '有细节需要确认？在站内私信里与对方沟通，消息会保留在「消息 → 私信」中。',
+              style: textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.5,
+              ),
+            ),
+            if (_contacting) const LinearProgressIndicator(),
+            if (_contactError != null)
+              Text(
+                _contactError!,
+                style: TextStyle(color: scheme.error, height: 1.5),
+              ),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonal(
+                onPressed: (!_busy && !_contacting)
+                    ? () => unawaited(_contact(peerId))
+                    : null,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                child: Text(_contacting ? '正在打开会话…' : '联系对方'),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (item.reason.trim().isNotEmpty) {
+      children.add(const SizedBox(height: 12));
+      children.add(
+        _SectionCard(
+          title: '原因 / 平台说明',
+          children: <Widget>[
+            Text(
+              item.reason,
+              style: textTheme.bodyMedium?.copyWith(height: 1.5),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final stamps = <MapEntry<String, String>>[
+      if (item.acceptedAt != null)
+        MapEntry<String, String>('接受时间', item.acceptedAt!),
+      if (item.startedAt != null)
+        MapEntry<String, String>('开始时间', item.startedAt!),
+      if (item.completedAt != null)
+        MapEntry<String, String>('完成时间', item.completedAt!),
+      if (item.cancelledAt != null)
+        MapEntry<String, String>('取消时间', item.cancelledAt!),
+      if (item.disputedAt != null)
+        MapEntry<String, String>('争议时间', item.disputedAt!),
+    ];
+    if (stamps.isNotEmpty) {
+      children.add(const SizedBox(height: 12));
+      children.add(
+        _SectionCard(
+          title: '关键时间',
+          children: <Widget>[
+            for (final stamp in stamps)
+              _InfoRow(label: stamp.key, value: formatDateTime(stamp.value)),
+          ],
+        ),
+      );
+    }
+
+    if (actions.isNotEmpty) {
+      children.add(const SizedBox(height: 18));
+      children.add(
+        Text(
+          '可执行操作',
+          style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+        ),
+      );
+      children.add(const SizedBox(height: 10));
+      children.add(
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: <Widget>[
+            for (var i = 0; i < actions.length; i++)
+              if (i == 0)
+                FilledButton(
+                  onPressed: _busy
+                      ? null
+                      : () => unawaited(_promptAction(actions[i])),
+                  child: Text(actions[i].label),
+                )
+              else
+                OutlinedButton(
+                  onPressed: _busy
+                      ? null
+                      : () => unawaited(_promptAction(actions[i])),
+                  child: Text(actions[i].label),
+                ),
+          ],
+        ),
+      );
+      children.add(const SizedBox(height: 8));
+      children.add(
+        Text(
+          '操作由服务端按身份与状态校验；拒绝和争议需要填写原因。',
+          style: textTheme.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+            height: 1.5,
+          ),
+        ),
+      );
+    }
+
+    children.add(const SizedBox(height: 12));
+    children.add(
+      _SectionCard(
+        title: '进度时间线',
+        children: <Widget>[
+          if (item.logs.isEmpty)
+            Text('暂无进度记录', style: TextStyle(color: scheme.onSurfaceVariant))
+          else
+            for (var i = 0; i < item.logs.length; i++) ...<Widget>[
+              if (i > 0) Divider(height: 20, color: scheme.outline),
+              _TimelineEntry(log: item.logs[i]),
+            ],
+        ],
+      ),
+    );
+    return children;
+  }
+}
+
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            title,
+            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 10),
+          for (var i = 0; i < children.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(height: 10),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        SizedBox(
+          width: 84,
+          child: Text(
+            label,
+            style: textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              height: 1.5,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            value,
+            style: textTheme.bodyMedium?.copyWith(height: 1.5),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TimelineEntry extends StatelessWidget {
+  const _TimelineEntry({required this.log});
+
+  final BookingLog log;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final operator = log.operator.trim();
+    final transition = log.oldStatus != null
+        ? '${bookingStatusLabel(log.oldStatus!)} → ${bookingStatusLabel(log.newStatus)}'
+        : bookingStatusLabel(log.newStatus);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                bookingActionLabel(log.action) +
+                    (operator.isNotEmpty
+                        ? '  ·  ${bookingOperatorLabel(operator)}'
+                        : ''),
+                style: textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  height: 1.4,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              formatDateTime(log.createdAt),
+              style: textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 3),
+        Text(
+          transition,
+          style: textTheme.bodySmall?.copyWith(color: scheme.primary),
+        ),
+        if (log.remark.trim().isNotEmpty) ...<Widget>[
+          const SizedBox(height: 3),
+          Text(
+            '备注：${log.remark}',
+            style: textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}

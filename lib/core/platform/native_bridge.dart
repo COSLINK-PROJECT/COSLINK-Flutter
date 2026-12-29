@@ -1,0 +1,95 @@
+import 'package:flutter/services.dart';
+
+/// Android 宿主（MainActivity.kt 的 `coslink/native` 通道）返回的可读错误。
+class NativeBridgeException implements Exception {
+  const NativeBridgeException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Flutter 与 Android 原生能力的桥接：Keystore 会话加密存储、系统相册选图、
+/// 本地外观偏好。全部能力在缺失实现（测试 / 非 Android 宿主）时安全降级。
+class NativeBridge {
+  const NativeBridge();
+
+  static const MethodChannel _channel = MethodChannel('coslink/native');
+
+  /// 打开系统图片选择器并返回本地压缩后的 JPEG（≤2MB、最长边 1800）；取消时返回 null。
+  Future<Uint8List?> pickImage() async {
+    try {
+      return await _channel.invokeMethod<Uint8List>('pickImage');
+    } on PlatformException catch (error) {
+      throw NativeBridgeException(
+        (error.message == null || error.message!.isEmpty)
+            ? '无法读取照片，请换一张较小的图片'
+            : error.message!,
+      );
+    } on MissingPluginException {
+      throw const NativeBridgeException('设备没有可用的图片选择器');
+    }
+  }
+
+  /// 读取与 `origin` 绑定的加密会话（JSON 字符串 `{"access","refresh"}`）；失败返回 null。
+  Future<String?> readSession(String origin) async {
+    try {
+      return await _channel.invokeMethod<String>('readSession', {
+        'origin': origin,
+      });
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// 写入加密会话；Keystore 不可用或写入失败时返回 false（调用方回退为仅内存会话）。
+  Future<bool> writeSession({
+    required String origin,
+    required String access,
+    required String refresh,
+  }) async {
+    try {
+      final saved = await _channel.invokeMethod<bool>('writeSession', {
+        'origin': origin,
+        'access': access,
+        'refresh': refresh,
+      });
+      return saved ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<void> clearSession() async {
+    try {
+      await _channel.invokeMethod<void>('clearSession');
+    } on MissingPluginException {
+      // 忽略：测试环境没有原生宿主。
+    } on PlatformException {
+      // 忽略：清理失败不阻断登出。
+    }
+  }
+
+  Future<int> getThemeMode() async {
+    try {
+      return await _channel.invokeMethod<int>('getThemeMode') ?? 0;
+    } on MissingPluginException {
+      return 0;
+    } on PlatformException {
+      return 0;
+    }
+  }
+
+  Future<void> setThemeMode(int mode) async {
+    try {
+      await _channel.invokeMethod<void>('setThemeMode', {'mode': mode});
+    } on MissingPluginException {
+      // 忽略：测试环境没有原生宿主。
+    } on PlatformException {
+      // 忽略：偏好写入失败不影响当前界面。
+    }
+  }
+}

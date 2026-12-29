@@ -16,6 +16,7 @@ class PageHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -25,8 +26,8 @@ class PageHeading extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  color: CoslinkColors.ink,
+                style: TextStyle(
+                  color: scheme.onSurface,
                   fontSize: 30,
                   height: 1.1,
                   fontWeight: FontWeight.w800,
@@ -36,8 +37,8 @@ class PageHeading extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 subtitle,
-                style: const TextStyle(
-                  color: CoslinkColors.muted,
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
                   fontSize: 13,
                   height: 1.4,
                 ),
@@ -65,12 +66,13 @@ class ErrorStateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: scheme.surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: CoslinkColors.line),
+        border: Border.all(color: scheme.outline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,21 +80,17 @@ class ErrorStateCard extends StatelessWidget {
           Container(
             width: 44,
             height: 44,
-            decoration: const BoxDecoration(
-              color: Color(0xFFFFEDEA),
+            decoration: BoxDecoration(
+              color: scheme.error.withAlpha(26),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              Icons.cloud_off_rounded,
-              color: CoslinkColors.danger,
-              size: 22,
-            ),
+            child: Icon(Icons.cloud_off_rounded, color: scheme.error, size: 22),
           ),
           const SizedBox(height: 14),
           Text(
             title,
-            style: const TextStyle(
-              color: CoslinkColors.ink,
+            style: TextStyle(
+              color: scheme.onSurface,
               fontSize: 17,
               fontWeight: FontWeight.w800,
             ),
@@ -100,8 +98,8 @@ class ErrorStateCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             message,
-            style: const TextStyle(
-              color: CoslinkColors.muted,
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
               fontSize: 13,
               height: 1.5,
             ),
@@ -112,8 +110,6 @@ class ErrorStateCard extends StatelessWidget {
             icon: const Icon(Icons.refresh_rounded, size: 18),
             label: const Text('重新加载'),
             style: FilledButton.styleFrom(
-              backgroundColor: CoslinkColors.primary,
-              foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),
@@ -139,30 +135,31 @@ class EmptyStateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: scheme.surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: CoslinkColors.line),
+        border: Border.all(color: scheme.outline),
       ),
       child: Column(
         children: [
           Container(
             width: 58,
             height: 58,
-            decoration: const BoxDecoration(
-              color: CoslinkColors.mintLight,
+            decoration: BoxDecoration(
+              color: scheme.secondaryContainer,
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: CoslinkColors.primary, size: 28),
+            child: Icon(icon, color: scheme.onSecondaryContainer, size: 28),
           ),
           const SizedBox(height: 14),
           Text(
             title,
-            style: const TextStyle(
-              color: CoslinkColors.ink,
+            style: TextStyle(
+              color: scheme.onSurface,
               fontSize: 16,
               fontWeight: FontWeight.w800,
             ),
@@ -171,8 +168,8 @@ class EmptyStateCard extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: CoslinkColors.muted,
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
               fontSize: 13,
               height: 1.5,
             ),
@@ -251,12 +248,13 @@ class _SkeletonListState extends State<SkeletonList>
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
         final color = Color.lerp(
-          const Color(0xFFE8EEE6),
-          const Color(0xFFF5F8F3),
+          scheme.surfaceContainerHighest.withAlpha(170),
+          scheme.surfaceContainerHighest.withAlpha(90),
           _controller.value,
         )!;
         return Column(
@@ -265,9 +263,9 @@ class _SkeletonListState extends State<SkeletonList>
               margin: const EdgeInsets.only(bottom: 14),
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: scheme.surface,
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: CoslinkColors.line),
+                border: Border.all(color: scheme.outline),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

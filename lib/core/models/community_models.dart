@@ -1,13 +1,50 @@
+import '../utils/format.dart';
+import '../utils/json_utils.dart';
+
+/// 动态正文长度上限（Unicode 码点，与 PHP `mb_strlen` 一致）。
+const int maxPostLength = 2000;
+
+/// 评论正文长度上限。
+const int maxCommentLength = 1000;
+
+/// 举报理由长度上限。
+const int maxReportLength = 500;
+
+/// 按 Unicode 码点计数，对齐服务端 `mb_strlen`；用于输入框与仓库校验。
+int communityCodePointLength(String text) => codePointLength(text);
+
+/// 审核状态中文标签；未知状态原样返回。
+String communityStatusLabel(String status) {
+  switch (status) {
+    case 'published':
+      return '已发布';
+    case 'hidden':
+      return '已隐藏';
+    case 'removed':
+      return '已移除';
+    default:
+      return status;
+  }
+}
+
 class CommunityAuthor {
   const CommunityAuthor({required this.id, required this.nickname});
 
   final int id;
   final String nickname;
 
+  /// 昵称为空时回退为「用户 {id}」，对齐 Android `displayName`。
+  String get displayName {
+    final trimmed = nickname.trim();
+    return trimmed.isEmpty ? '用户 $id' : trimmed;
+  }
+
+  String get initial => initialOf(displayName);
+
   factory CommunityAuthor.fromJson(Map<String, dynamic> json) {
     return CommunityAuthor(
-      id: _asInt(json['id']),
-      nickname: (json['nickname'] ?? 'COSLINK 用户').toString(),
+      id: asInt(json['id']),
+      nickname: asString(json['nickname'], fallback: 'COSLINK 用户'),
     );
   }
 }
@@ -39,23 +76,26 @@ class CommunityPost {
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
+  /// 只有审核通过的动态对他人公开；hidden / removed 仅作者在「我的动态」可见。
+  bool get isPublished => status == 'published';
+
   factory CommunityPost.fromJson(Map<String, dynamic> json) {
     return CommunityPost(
-      id: _asInt(json['id']),
-      body: (json['body'] ?? '').toString(),
-      image: _asNullableString(json['image']),
-      author: CommunityAuthor.fromJson(_asMap(json['author'])),
-      status: (json['status'] ?? '').toString(),
-      likedByMe: _asBool(json['liked_by_me']),
-      likeCount: _asInt(json['like_count']),
-      commentCount: _asInt(json['comment_count']),
-      isMine: _asBool(json['is_mine']),
-      createdAt: _asDateTime(json['created_at']),
-      updatedAt: _asDateTime(json['updated_at']),
+      id: asInt(json['id']),
+      body: asString(json['body']),
+      image: asNullableString(json['image']),
+      author: CommunityAuthor.fromJson(asJsonMap(json['author'])),
+      status: _statusOf(json['status']),
+      likedByMe: asBool(json['liked_by_me']),
+      likeCount: _countOf(json['like_count']),
+      commentCount: _countOf(json['comment_count']),
+      isMine: asBool(json['is_mine']),
+      createdAt: _dateTimeOf(json['created_at']),
+      updatedAt: _dateTimeOf(json['updated_at']),
     );
   }
 
-  CommunityPost copyWith({bool? likedByMe, int? likeCount}) {
+  CommunityPost copyWith({bool? likedByMe, int? likeCount, int? commentCount}) {
     return CommunityPost(
       id: id,
       body: body,
@@ -64,7 +104,7 @@ class CommunityPost {
       status: status,
       likedByMe: likedByMe ?? this.likedByMe,
       likeCount: likeCount ?? this.likeCount,
-      commentCount: commentCount,
+      commentCount: commentCount ?? this.commentCount,
       isMine: isMine,
       createdAt: createdAt,
       updatedAt: updatedAt,
@@ -97,15 +137,15 @@ class CommunityComment {
 
   factory CommunityComment.fromJson(Map<String, dynamic> json) {
     return CommunityComment(
-      id: _asInt(json['id']),
-      postId: _asInt(json['post_id']),
-      body: (json['body'] ?? '').toString(),
-      author: CommunityAuthor.fromJson(_asMap(json['author'])),
-      status: (json['status'] ?? '').toString(),
-      isMine: _asBool(json['is_mine']),
-      canDelete: _asBool(json['can_delete']),
-      createdAt: _asDateTime(json['created_at']),
-      updatedAt: _asDateTime(json['updated_at']),
+      id: asInt(json['id']),
+      postId: asInt(json['post_id']),
+      body: asString(json['body']),
+      author: CommunityAuthor.fromJson(asJsonMap(json['author'])),
+      status: _statusOf(json['status']),
+      isMine: asBool(json['is_mine']),
+      canDelete: asBool(json['can_delete']),
+      createdAt: _dateTimeOf(json['created_at']),
+      updatedAt: _dateTimeOf(json['updated_at']),
     );
   }
 }
@@ -122,19 +162,12 @@ class CommunityPostPage {
   final int page;
 
   factory CommunityPostPage.fromJson(Map<String, dynamic> json, int page) {
-    final rawItems = json['items'];
     return CommunityPostPage(
-      total: _asInt(json['total']),
+      total: _countOf(json['total']),
       page: page,
-      items: rawItems is List
-          ? rawItems
-                .whereType<Map>()
-                .map(
-                  (item) =>
-                      CommunityPost.fromJson(Map<String, dynamic>.from(item)),
-                )
-                .toList(growable: false)
-          : const <CommunityPost>[],
+      items: asJsonList(json['items'])
+          .map(CommunityPost.fromJson)
+          .toList(growable: false),
     );
   }
 }
@@ -151,51 +184,112 @@ class CommunityCommentPage {
   final int page;
 
   factory CommunityCommentPage.fromJson(Map<String, dynamic> json, int page) {
-    final rawItems = json['items'];
     return CommunityCommentPage(
-      total: _asInt(json['total']),
+      total: _countOf(json['total']),
       page: page,
-      items: rawItems is List
-          ? rawItems
-                .whereType<Map>()
-                .map(
-                  (item) => CommunityComment.fromJson(
-                    Map<String, dynamic>.from(item),
-                  ),
-                )
-                .toList(growable: false)
-          : const <CommunityComment>[],
+      items: asJsonList(json['items'])
+          .map(CommunityComment.fromJson)
+          .toList(growable: false),
     );
   }
 }
 
-Map<String, dynamic> _asMap(Object? value) {
-  if (value is Map<String, dynamic>) return value;
-  if (value is Map) return Map<String, dynamic>.from(value);
-  return const <String, dynamic>{};
+class LikeResult {
+  const LikeResult({required this.liked, required this.likeCount});
+
+  final bool liked;
+  final int likeCount;
+
+  factory LikeResult.fromJson(Map<String, dynamic> json) {
+    return LikeResult(
+      liked: asBool(json['liked']),
+      likeCount: _countOf(json['like_count']),
+    );
+  }
 }
 
-int _asInt(Object? value) {
-  if (value is int) return value;
-  if (value is num) return value.toInt();
-  return int.tryParse(value?.toString() ?? '') ?? 0;
+class CommentDeletion {
+  const CommentDeletion({required this.id, required this.commentCount});
+
+  final int id;
+  final int commentCount;
+
+  factory CommentDeletion.fromJson(Map<String, dynamic> json) {
+    return CommentDeletion(
+      id: asInt(json['id']),
+      commentCount: _countOf(json['comment_count']),
+    );
+  }
 }
 
-bool _asBool(Object? value) {
-  if (value is bool) return value;
-  if (value is num) return value != 0;
-  final normalized = value?.toString().toLowerCase();
-  return normalized == 'true' || normalized == '1';
+class CommunityReportReceipt {
+  const CommunityReportReceipt({
+    required this.id,
+    required this.targetType,
+    required this.targetId,
+    required this.postId,
+    required this.status,
+    required this.createdAt,
+  });
+
+  final int id;
+  final String targetType;
+  final int targetId;
+  final int postId;
+  final String status;
+  final DateTime? createdAt;
+
+  factory CommunityReportReceipt.fromJson(Map<String, dynamic> json) {
+    return CommunityReportReceipt(
+      id: asInt(json['id']),
+      targetType: asString(json['target_type']),
+      targetId: asInt(json['target_id']),
+      postId: asInt(json['post_id']),
+      status: asString(json['status']),
+      createdAt: _dateTimeOf(json['created_at']),
+    );
+  }
 }
 
-String? _asNullableString(Object? value) {
-  final text = value?.toString().trim();
-  if (text == null || text.isEmpty || text == 'null') return null;
-  return text;
+/// 分页追加动态：按 id 去重并保留服务端顺序（id 倒序）。
+List<CommunityPost> mergeCommunityPosts(
+  Iterable<CommunityPost> existing,
+  Iterable<CommunityPost> incoming,
+) {
+  final seen = <int>{};
+  final merged = <CommunityPost>[];
+  for (final post in existing.followedBy(incoming)) {
+    if (seen.add(post.id)) merged.add(post);
+  }
+  return merged;
 }
 
-DateTime? _asDateTime(Object? value) {
-  final text = _asNullableString(value);
+/// 分页合并评论：按 id 去重并按 id 升序排列，避免发表评论后出现乱序或重复。
+List<CommunityComment> mergeCommunityComments(
+  Iterable<CommunityComment> existing,
+  Iterable<CommunityComment> incoming,
+) {
+  final byId = <int, CommunityComment>{};
+  for (final comment in existing.followedBy(incoming)) {
+    byId[comment.id] = comment;
+  }
+  final merged = byId.values.toList();
+  merged.sort((a, b) => a.id.compareTo(b.id));
+  return merged;
+}
+
+String _statusOf(Object? value) {
+  final text = asNullableString(value);
+  return text ?? 'published';
+}
+
+int _countOf(Object? value) {
+  final parsed = asInt(value);
+  return parsed < 0 ? 0 : parsed;
+}
+
+DateTime? _dateTimeOf(Object? value) {
+  final text = asNullableString(value);
   if (text == null) return null;
   return DateTime.tryParse(text);
 }

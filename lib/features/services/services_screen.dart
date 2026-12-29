@@ -1,344 +1,529 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/coslink_theme.dart';
+import '../../core/api/api_client.dart';
+import '../../core/models/creator_models.dart';
+import '../../core/models/service_models.dart';
+import '../../core/state/app_scope.dart';
+import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/state_views.dart';
+import 'market_repository.dart';
+import 'service_detail_screen.dart';
 
-class ServicesScreen extends StatelessWidget {
+const _sorts = <String, String>{
+  'latest': '最新发布',
+  'price_asc': '价格从低到高',
+  'price_desc': '价格从高到低',
+};
+
+class ServicesScreen extends StatefulWidget {
   const ServicesScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 126),
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        children: [
-          const PageHeading(
-            title: '服务',
-            subtitle: '找到合适的创作伙伴',
-            trailing: PillTag(
-              label: '即将接入',
-              background: Color(0xFFFFF2DE),
-              foreground: Color(0xFF9A6423),
-              icon: Icons.schedule_rounded,
-            ),
-          ),
-          const SizedBox(height: 16),
-          const _ServicesHero(),
-          const SizedBox(height: 24),
-          const Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '热门分类',
-                  style: TextStyle(
-                    color: CoslinkColors.ink,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.2,
-                  ),
-                ),
-              ),
-              Text(
-                '3 类创作服务',
-                style: TextStyle(color: CoslinkColors.muted, fontSize: 12),
-              ),
-            ],
-          ),
-          const SizedBox(height: 11),
-          _ServiceCategoryCard(
-            icon: Icons.brush_rounded,
-            title: '妆娘',
-            subtitle: '角色妆造 · 活动妆 · 约妆',
-            caption: '让角色从细节里走出来',
-            tint: const Color(0xFFFBEBEF),
-            accent: const Color(0xFFB15E73),
-            onTap: () => _showPlaceholder(context, '妆娘'),
-          ),
-          const SizedBox(height: 11),
-          _ServiceCategoryCard(
-            icon: Icons.content_cut_rounded,
-            title: '毛娘',
-            subtitle: '假发造型 · 修剪 · 定型',
-            caption: '从发丝到轮廓都更贴合角色',
-            tint: const Color(0xFFF8F0E2),
-            accent: const Color(0xFF9A7238),
-            onTap: () => _showPlaceholder(context, '毛娘'),
-          ),
-          const SizedBox(height: 11),
-          _ServiceCategoryCard(
-            icon: Icons.camera_alt_rounded,
-            title: '摄影师',
-            subtitle: '正片 · 场照 · 外景',
-            caption: '用镜头留下属于你的故事',
-            tint: const Color(0xFFE9F3F8),
-            accent: const Color(0xFF4F7E95),
-            onTap: () => _showPlaceholder(context, '摄影师'),
-          ),
-          const SizedBox(height: 22),
-          const _WorkflowCard(),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showPlaceholder(BuildContext context, String name) {
-    return showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(
-          Icons.construction_rounded,
-          color: CoslinkColors.primary,
-          size: 34,
-        ),
-        title: Text(
-          '$name服务',
-          style: const TextStyle(fontWeight: FontWeight.w800),
-        ),
-        content: const Text(
-          '服务市场的列表、详情、预约与订单接口会在后续迭代接入。当前先保留入口和页面结构。',
-          style: TextStyle(height: 1.55),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            style: FilledButton.styleFrom(
-              backgroundColor: CoslinkColors.primary,
-            ),
-            child: const Text('知道了'),
-          ),
-        ],
-      ),
-    );
-  }
+  State<ServicesScreen> createState() => _ServicesScreenState();
 }
 
-class _ServicesHero extends StatelessWidget {
-  const _ServicesHero();
+class _ServicesScreenState extends State<ServicesScreen> {
+  final TextEditingController _cityQueryController = TextEditingController();
+  final TextEditingController _minInputController = TextEditingController();
+  final TextEditingController _maxInputController = TextEditingController();
+
+  List<Category>? _categories;
+  List<ServiceCardItem> _items = const [];
+  int _total = 0;
+  String _category = '';
+  String _sort = 'latest';
+  String _city = '';
+  int? _minFen;
+  int? _maxFen;
+  int _page = 1;
+  bool _loading = true;
+  String? _error;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _cityQueryController.dispose();
+    _minInputController.dispose();
+    _maxInputController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final generation = ++_generation;
+    final repo = MarketRepository(context.auth.repository);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final options = await repo.categories();
+      if (!mounted || generation != _generation) return;
+      var selected = _category;
+      if (selected.isNotEmpty &&
+          options.every((option) => option.code != selected)) {
+        selected = '';
+      }
+      final targetPage = selected == _category ? _page : 1;
+      final page = await repo.listServices(
+        category: selected,
+        city: _city,
+        sort: _sort,
+        minPriceFen: _minFen,
+        maxPriceFen: _maxFen,
+        page: targetPage,
+      );
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _categories = options;
+        _category = selected;
+        _page = targetPage;
+        _items = page.items;
+        _total = page.total;
+        _loading = false;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _error = failureMessage(error);
+        _loading = false;
+      });
+    }
+  }
+
+  void _selectCategory(String code) {
+    if (_category == code && _page == 1) return;
+    setState(() {
+      _category = code;
+      _page = 1;
+    });
+    _load();
+  }
+
+  void _selectSort(String key) {
+    if (_sort == key && _page == 1) return;
+    setState(() {
+      _sort = key;
+      _page = 1;
+    });
+    _load();
+  }
+
+  int? _fenFromYuanDigits(String text) {
+    final value = int.tryParse(text.trim());
+    return value == null ? null : value * 100;
+  }
+
+  void _applyQuery() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _city = _cityQueryController.text.trim();
+      _minFen = _fenFromYuanDigits(_minInputController.text);
+      _maxFen = _fenFromYuanDigits(_maxInputController.text);
+      _page = 1;
+    });
+    _load();
+  }
+
+  void _resetFilters() {
+    _cityQueryController.clear();
+    _minInputController.clear();
+    _maxInputController.clear();
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _category = '';
+      _sort = 'latest';
+      _city = '';
+      _minFen = null;
+      _maxFen = null;
+      _page = 1;
+    });
+    _load();
+  }
+
+  void _goPage(int page) {
+    if (page < 1 || page == _page) return;
+    setState(() => _page = page);
+    _load();
+  }
+
+  void _onPriceInputChanged(TextEditingController controller, String value) {
+    final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
+    final limited = digits.length > 7 ? digits.substring(0, 7) : digits;
+    if (limited != value) {
+      controller.value = TextEditingValue(
+        text: limited,
+        selection: TextSelection.collapsed(offset: limited.length),
+      );
+    }
+  }
+
+  Future<void> _openDetail(int serviceId) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ServiceDetailScreen(serviceId: serviceId),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final categories = _categories ?? const <Category>[];
+    final showPager = _page > 1 || _total > 20;
+    return CoslinkPage(
+      title: '服务',
+      subtitle: '找到合适的创作伙伴',
+      trailing: PillTag(
+        label: '服务市场',
+        icon: Icons.storefront_rounded,
+        background: scheme.secondaryContainer,
+        foreground: scheme.onSecondaryContainer,
+      ),
+      onRefresh: _load,
+      children: [
+        const SizedBox(height: 16),
+        const _MarketHero(),
+        const SizedBox(height: 16),
+        _buildFilters(scheme, categories),
+        const SizedBox(height: 16),
+        if (_error != null)
+          ErrorStateCard(message: _error!, onRetry: _load)
+        else if (_loading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: LinearProgressIndicator(),
+          )
+        else ...[
+          Text(
+            '${_city.isEmpty ? '全部城市' : _city}  ·  共 $_total 项服务',
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (_items.isEmpty) ...[
+            EmptyStateCard(
+              icon: Icons.search_off_rounded,
+              title: '暂时没有匹配的服务',
+              message: '换一个城市、分类或价格范围再试试。',
+            ),
+            Center(
+              child: TextButton(
+                onPressed: _resetFilters,
+                child: const Text('查看全部服务'),
+              ),
+            ),
+          ] else
+            for (final item in _items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _ServiceCard(
+                  item: item,
+                  onTap: () => _openDetail(item.id),
+                ),
+              ),
+          if (showPager) ...[const SizedBox(height: 4), _buildPager(scheme)],
+        ],
+      ],
+    );
+  }
+
+  Widget _buildFilters(ColorScheme scheme, List<Category> categories) {
     return Container(
-      clipBehavior: Clip.antiAlias,
-      padding: const EdgeInsets.fromLTRB(19, 19, 16, 18),
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFE8F4E3), Color(0xFFF8FBF4)],
-        ),
-        border: Border.all(color: const Color(0xFFD6E7D2)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const PillTag(
-                  label: 'CREATIVE MARKET',
-                  icon: Icons.auto_awesome_rounded,
-                  background: Colors.white,
-                  foreground: CoslinkColors.primary,
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  '创作服务市场',
-                  style: TextStyle(
-                    color: CoslinkColors.ink,
-                    fontSize: 21,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.4,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                const Text(
-                  '妆造、造型与摄影服务会在这里集中展示，后续可直接预约与下单。',
-                  style: TextStyle(
-                    color: CoslinkColors.muted,
-                    fontSize: 12.5,
-                    height: 1.55,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(
-            width: 74,
-            height: 74,
-            decoration: BoxDecoration(
-              color: Colors.white.withAlpha(190),
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: CoslinkColors.primary.withAlpha(22),
-                  blurRadius: 16,
-                  offset: const Offset(0, 7),
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.storefront_rounded,
-              color: CoslinkColors.primary,
-              size: 34,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ServiceCategoryCard extends StatelessWidget {
-  const _ServiceCategoryCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.caption,
-    required this.tint,
-    required this.accent,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String caption;
-  final Color tint;
-  final Color accent;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: const BorderSide(color: CoslinkColors.line),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
-          child: Row(
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: tint,
-                  borderRadius: BorderRadius.circular(17),
-                ),
-                child: Icon(icon, color: accent, size: 26),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            color: CoslinkColors.ink,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(width: 7),
-                        PillTag(
-                          label: '待接入',
-                          background: tint,
-                          foreground: accent,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        color: CoslinkColors.ink,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      caption,
-                      style: const TextStyle(
-                        color: CoslinkColors.muted,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right_rounded, color: Color(0xFF98A69F)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WorkflowCard extends StatelessWidget {
-  const _WorkflowCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
+        color: scheme.surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: CoslinkColors.line),
+        border: Border.all(color: scheme.outline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          _FilterLabel(label: '服务分类', scheme: scheme),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Icon(Icons.route_rounded, color: CoslinkColors.primary, size: 20),
-              SizedBox(width: 8),
-              Text(
-                '服务闭环规划',
-                style: TextStyle(
-                  color: CoslinkColors.ink,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
+              FilterChip(
+                label: const Text('全部'),
+                selected: _category.isEmpty,
+                onSelected: (_) => _selectCategory(''),
+              ),
+              for (final option in categories)
+                FilterChip(
+                  label: Text(option.name),
+                  selected: _category == option.code,
+                  onSelected: (_) => _selectCategory(option.code),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: AppTextField(
+                  label: '城市（留空不限）',
+                  controller: _cityQueryController,
+                  maxLength: 100,
+                  textInputAction: TextInputAction.search,
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _applyQuery,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(64, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: const Text('查询'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: AppTextField(
+                  label: '最低价（元）',
+                  controller: _minInputController,
+                  maxLength: 7,
+                  keyboardType: TextInputType.number,
+                  onChanged: (value) =>
+                      _onPriceInputChanged(_minInputController, value),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: AppTextField(
+                  label: '最高价（元）',
+                  controller: _maxInputController,
+                  maxLength: 7,
+                  keyboardType: TextInputType.number,
+                  onChanged: (value) =>
+                      _onPriceInputChanged(_maxInputController, value),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 13),
-          const Wrap(
-            spacing: 7,
-            runSpacing: 7,
+          const SizedBox(height: 12),
+          _FilterLabel(label: '排序', scheme: scheme),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              PillTag(label: '01 浏览服务'),
-              PillTag(label: '02 预约下单'),
-              PillTag(label: '03 交付评价'),
+              for (final entry in _sorts.entries)
+                ChoiceChip(
+                  label: Text(entry.value),
+                  selected: _sort == entry.key,
+                  onSelected: (_) => _selectSort(entry.key),
+                ),
             ],
           ),
-          const SizedBox(height: 12),
-          const Text(
-            '当前为 Flutter 最小骨架；下一步会与 PHP 服务模块一一对应，补齐列表、详情、订单和评价。',
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPager(ColorScheme scheme) {
+    return Row(
+      children: [
+        TextButton(
+          onPressed: _page > 1 ? () => _goPage(_page - 1) : null,
+          child: const Text('上一页'),
+        ),
+        Expanded(
+          child: Center(
+            child: Text(
+              '第 $_page 页',
+              style: TextStyle(
+                color: scheme.onSurfaceVariant,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: _page * 20 < _total ? () => _goPage(_page + 1) : null,
+          child: const Text('下一页'),
+        ),
+      ],
+    );
+  }
+}
+
+class _FilterLabel extends StatelessWidget {
+  const _FilterLabel({required this.label, required this.scheme});
+
+  final String label;
+  final ColorScheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      style: TextStyle(
+        color: scheme.onSurface,
+        fontSize: 13.5,
+        fontWeight: FontWeight.w800,
+      ),
+    );
+  }
+}
+
+class _MarketHero extends StatelessWidget {
+  const _MarketHero();
+
+  @override
+  Widget build(BuildContext context) {
+    return const BrandHeroCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PillTag(
+            label: 'CREATIVE MARKET',
+            icon: Icons.auto_awesome_rounded,
+            background: Color(0x33FFFFFF),
+            foreground: Color(0xFFE2F2EA),
+          ),
+          SizedBox(height: 12),
+          Text(
+            '创作服务市场',
             style: TextStyle(
-              color: CoslinkColors.muted,
-              fontSize: 12,
+              color: Color(0xFFF1F8ED),
+              fontSize: 21,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -0.4,
+            ),
+          ),
+          SizedBox(height: 7),
+          Text(
+            '妆造、造型与摄影等服务都在这里，按分类、城市与价格筛选，找到合适的创作伙伴。',
+            style: TextStyle(
+              color: Color(0xCCF1F8ED),
+              fontSize: 12.5,
               height: 1.55,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ServiceCard extends StatelessWidget {
+  const _ServiceCard({required this.item, required this.onTap});
+
+  final ServiceCardItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: scheme.outline),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      item.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        height: 1.25,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    item.quote,
+                    style: TextStyle(
+                      color: scheme.primary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${item.categoryName}  ·  ${serviceModeLabel(item.serviceMode)}  ·  ${item.city}',
+                style: TextStyle(
+                  color: scheme.primary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                item.description.trim().isEmpty
+                    ? '创作者暂未填写服务说明'
+                    : item.description,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 13.5,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Divider(color: scheme.outline, height: 1),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${item.displayName}  ·  ${creatorRoleLabel(item.creatorType)}',
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: scheme.onSurfaceVariant,
+                    size: 22,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

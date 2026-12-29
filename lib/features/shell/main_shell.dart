@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/coslink_theme.dart';
-import '../../shared/widgets/liquid_glass_bottom_bar.dart';
 import '../community/community_screen.dart';
 import '../home/home_screen.dart';
 import '../messages/messages_screen.dart';
 import '../profile/profile_screen.dart';
 import '../services/services_screen.dart';
+import '../../shared/widgets/liquid_glass_bottom_bar.dart';
 
+/// 主壳：五栏 IndexedStack + 悬浮液态玻璃底栏；详情页通过根 Navigator 覆盖全屏。
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -26,7 +26,7 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: CoslinkColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Stack(
         children: [
           Positioned.fill(

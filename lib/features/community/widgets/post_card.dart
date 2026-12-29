@@ -6,7 +6,9 @@ import '../../../core/utils/format.dart';
 import '../../../shared/widgets/author_avatar.dart';
 import '../../../shared/widgets/data_image.dart';
 import '../../../shared/widgets/state_views.dart';
+import 'status_badge.dart';
 
+/// 动态卡片：列表里整卡可点（仅 published），非公开状态展示审核徽标与「仅自己可见」。
 class PostCard extends StatelessWidget {
   const PostCard({
     super.key,
@@ -14,35 +16,40 @@ class PostCard extends StatelessWidget {
     this.onTap,
     this.expandedBody = false,
     this.showDetailHint = true,
+    this.imageHeight = 210,
   });
 
   final CommunityPost post;
   final VoidCallback? onTap;
   final bool expandedBody;
   final bool showDetailHint;
+  final double imageHeight;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final published = post.isPublished;
+    final canOpen = published && onTap != null;
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: CoslinkColors.primaryDeep.withAlpha(10),
+            color: CoslinkColors.primaryDeep.withAlpha(12),
             blurRadius: 22,
             offset: const Offset(0, 9),
           ),
         ],
       ),
       child: Material(
-        color: Colors.white,
+        color: scheme.surface,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: CoslinkColors.line),
+          side: BorderSide(color: scheme.outline),
         ),
         child: InkWell(
-          onTap: onTap,
+          onTap: canOpen ? onTap : null,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
             child: Column(
@@ -50,7 +57,7 @@ class PostCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    AuthorAvatar(name: post.author.nickname),
+                    AuthorAvatar(name: post.author.displayName),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -60,11 +67,11 @@ class PostCard extends StatelessWidget {
                             children: [
                               Flexible(
                                 child: Text(
-                                  post.author.nickname,
+                                  post.author.displayName,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: CoslinkColors.ink,
+                                  style: TextStyle(
+                                    color: scheme.onSurface,
                                     fontSize: 14,
                                     fontWeight: FontWeight.w800,
                                   ),
@@ -72,39 +79,40 @@ class PostCard extends StatelessWidget {
                               ),
                               if (post.isMine) ...[
                                 const SizedBox(width: 6),
-                                const PillTag(
+                                PillTag(
                                   label: '我的',
-                                  background: CoslinkColors.mintLight,
+                                  background: scheme.secondaryContainer,
+                                  foreground: scheme.onSecondaryContainer,
                                 ),
                               ],
                             ],
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            relativeTime(post.createdAt),
-                            style: const TextStyle(
-                              color: CoslinkColors.muted,
+                            formatCommunityTime(
+                              post.createdAt?.toIso8601String(),
+                            ),
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
                               fontSize: 11,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    if (onTap != null)
-                      const Icon(
-                        Icons.more_horiz_rounded,
-                        color: Color(0xFF97A59F),
-                        size: 21,
-                      ),
+                    if (!published) ...[
+                      const SizedBox(width: 8),
+                      CommunityStatusBadge(status: post.status),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 13),
                 Text(
                   post.body,
-                  maxLines: expandedBody ? null : 6,
+                  maxLines: expandedBody ? null : 8,
                   overflow: expandedBody ? null : TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: CoslinkColors.ink,
+                  style: TextStyle(
+                    color: scheme.onSurface,
                     fontSize: 14.5,
                     height: 1.58,
                   ),
@@ -113,7 +121,7 @@ class PostCard extends StatelessWidget {
                   const SizedBox(height: 13),
                   RemoteOrDataImage(
                     source: post.image,
-                    height: 198,
+                    height: imageHeight,
                     borderRadius: BorderRadius.circular(18),
                   ),
                 ],
@@ -133,21 +141,30 @@ class PostCard extends StatelessWidget {
                       label: '评论 ${post.commentCount}',
                     ),
                     const Spacer(),
-                    if (showDetailHint && onTap != null)
-                      const Row(
+                    if (!published)
+                      Text(
+                        '仅自己可见',
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      )
+                    else if (showDetailHint && canOpen)
+                      Row(
                         children: [
                           Text(
                             '查看详情',
                             style: TextStyle(
-                              color: CoslinkColors.primary,
+                              color: scheme.primary,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          SizedBox(width: 2),
+                          const SizedBox(width: 2),
                           Icon(
                             Icons.chevron_right_rounded,
-                            color: CoslinkColors.primary,
+                            color: scheme.primary,
                             size: 17,
                           ),
                         ],
@@ -172,7 +189,8 @@ class _Metric extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = active ? const Color(0xFFC55A55) : CoslinkColors.muted;
+    final scheme = Theme.of(context).colorScheme;
+    final color = active ? scheme.error : scheme.onSurfaceVariant;
     return Row(
       children: [
         Icon(icon, size: 17, color: color),

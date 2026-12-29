@@ -2,21 +2,25 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/models/community_models.dart';
+import '../../core/state/app_scope.dart';
 import '../../core/theme/coslink_theme.dart';
+import '../../core/utils/format.dart';
+import '../../shared/widgets/author_avatar.dart';
+import '../../shared/widgets/data_image.dart';
+import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/state_views.dart';
+import '../auth/auth_form.dart';
+import 'community_events.dart';
+import 'community_repository.dart';
 import 'widgets/comment_card.dart';
-import 'widgets/post_card.dart';
+import 'widgets/status_badge.dart';
 
+/// 动态详情：游客可匿名读取帖子与评论；登录后可点赞、发表评论、删除自己的动态/评论，
+/// 并举报他人内容（内嵌登录卡片，登录成功后自动重载帖子与评论）。
 class PostDetailScreen extends StatefulWidget {
-  const PostDetailScreen({
-    super.key,
-    required this.postId,
-    required this.apiClient,
-    this.initialPost,
-  });
+  const PostDetailScreen({super.key, required this.postId, this.initialPost});
 
   final int postId;
-  final ApiClient apiClient;
   final CommunityPost? initialPost;
 
   @override
@@ -24,478 +28,1155 @@ class PostDetailScreen extends StatefulWidget {
 }
 
 class _PostDetailScreenState extends State<PostDetailScreen> {
+  late CommunityRepository _repo;
+  bool _started = false;
+  String? _authKey;
+  bool _lastRestoring = true;
+
   CommunityPost? _post;
-  List<CommunityComment> _comments = const [];
+  List<CommunityComment>? _comments;
   int _commentTotal = 0;
-  bool _loading = true;
-  bool _commentsLoading = true;
-  bool _localLiked = false;
-  int _likeDelta = 0;
-  String? _error;
-  String? _commentsError;
+  int _commentPages = 0;
+  String? _loadError;
+  String? _actionError;
+  String? _notice;
+  int _generation = 0;
+  bool _loadingMore = false;
+  bool _likeBusy = false;
+  bool _deletingPost = false;
+  bool _deletingComment = false;
+  bool _authPrompt = false;
+  bool _commentBusy = false;
+
+  final TextEditingController _commentController = TextEditingController();
+  String _lastValidComment = '';
 
   @override
   void initState() {
     super.initState();
     _post = widget.initialPost;
-    _localLiked = _post?.likedByMe ?? false;
-    _loading = _post == null;
-    _load();
   }
 
-  Future<void> _load() async {
-    if (mounted) {
-      setState(() {
-        _loading = _post == null;
-        _commentsLoading = true;
-        _error = null;
-        _commentsError = null;
-      });
+  @override
+  void dispose() {
+    _commentController.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.auth;
+    if (!_started) {
+      _started = true;
+      _repo = CommunityRepository(auth.repository);
     }
+    final state = auth.state;
+    final nextKey = '${state.signedIn}:${state.user?.id}';
+    final authChanged = _authKey != nextKey;
+    final restoringChanged = _lastRestoring != state.restoring;
+    if (!authChanged && !restoringChanged) return;
+    _authKey = nextKey;
+    _lastRestoring = state.restoring;
+    if (state.signedIn && state.user != null) {
+      // 登录成功后收起登录提示与提示文案（对齐 Android LaunchedEffect(state.signedIn)）。
+      _authPrompt = false;
+      _notice = null;
+    }
+    if (!state.restoring) {
+      _load();
+    }
+  }
 
-    final results = await Future.wait<dynamic>([
-      _capture<CommunityPost>(widget.apiClient.fetchPost(widget.postId)),
-      _capture<CommunityCommentPage>(
-        widget.apiClient.fetchComments(widget.postId),
-      ),
-    ]);
+  Future<_LoadResult<T>> _capture<T>(Future<T> future) async {
+    try {
+      return _LoadResult<T>.ok(await future);
+    } catch (error) {
+      return _LoadResult<T>.failure(failureMessage(error));
+    }
+  }
+
+  /// 首次进入 / 重试 / 登录态变化时重新加载帖子与评论首页；generation 防止竞态。
+  Future<void> _load() async {
     if (!mounted) return;
-
-    final postResult = results[0] as _Result<CommunityPost>;
-    final commentResult = results[1] as _Result<CommunityCommentPage>;
-
+    final state = context.auth.state;
+    if (state.restoring) return;
+    final generation = ++_generation;
+    setState(() {
+      _loadingMore = false;
+      _loadError = null;
+    });
+    final postFuture = _capture<CommunityPost>(_repo.post(widget.postId));
+    final commentsFuture = _capture<CommunityCommentPage>(
+      _repo.comments(widget.postId, page: 1),
+    );
+    final postResult = await postFuture;
+    final commentsResult = await commentsFuture;
+    if (!mounted || generation != _generation) return;
     setState(() {
       if (postResult.value != null) {
         _post = postResult.value;
-        _localLiked = postResult.value!.likedByMe;
-        _likeDelta = 0;
-        _error = null;
-      } else if (_post == null) {
-        _error = postResult.error;
-      }
-
-      _commentsLoading = false;
-      if (commentResult.value != null) {
-        _comments = commentResult.value!.items;
-        _commentTotal = commentResult.value!.total;
-        _commentsError = null;
       } else {
-        _commentsError = commentResult.error;
+        // 帖子刷新失败：保留已有 post（可能来自 initialPost），仅展示错误提示。
+        _loadError = postResult.error;
       }
-      _loading = false;
+      if (commentsResult.value != null) {
+        _comments = commentsResult.value!.items;
+        _commentTotal = commentsResult.value!.total;
+        _commentPages = 1;
+      } else {
+        _loadError ??= commentsResult.error;
+      }
     });
   }
 
-  Future<_Result<T>> _capture<T>(Future<T> future) async {
+  bool _requireAuth(String prompt) {
+    final state = context.auth.state;
+    if (state.signedIn && state.user != null) return true;
+    setState(() {
+      _actionError = null;
+      _notice = prompt;
+      _authPrompt = true;
+    });
+    return false;
+  }
+
+  Future<void> _toggleLike() async {
+    final current = _post;
+    if (current == null) return;
+    if (!_requireAuth('登录后才能点赞，请先登录或注册。')) return;
+    if (_likeBusy) return;
+    setState(() {
+      _likeBusy = true;
+      _actionError = null;
+      _notice = null;
+    });
     try {
-      return _Result<T>.ok(await future);
+      final result = current.likedByMe
+          ? await _repo.unlike(current.id)
+          : await _repo.like(current.id);
+      if (!mounted) return;
+      setState(() {
+        final latest = _post;
+        if (latest != null && latest.id == current.id) {
+          _post = latest.copyWith(
+            likedByMe: result.liked,
+            likeCount: result.likeCount,
+          );
+        }
+      });
     } catch (error) {
-      return _Result<T>.error(error.toString());
+      if (!mounted) return;
+      setState(() {
+        _actionError = failureMessage(error);
+      });
+      if (error is ApiException && error.status == 404) {
+        await _load();
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _likeBusy = false;
+        });
+      }
     }
   }
 
-  void _toggleLike() {
-    final post = _post;
-    if (post == null) return;
+  Future<void> _loadMoreComments() async {
+    if (_loadingMore) return;
+    final nextPage = _commentPages + 1;
+    final generation = _generation;
     setState(() {
-      if (_localLiked) {
-        _localLiked = false;
-        _likeDelta -= 1;
-      } else {
-        _localLiked = true;
-        _likeDelta += 1;
-      }
+      _loadingMore = true;
+      _actionError = null;
     });
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          duration: Duration(milliseconds: 1300),
-          content: Text('已切换本地点赞状态，写接口将在后续接入'),
-        ),
+    try {
+      final page = await _repo.comments(widget.postId, page: nextPage);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _comments = mergeCommunityComments(
+          _comments ?? const <CommunityComment>[],
+          page.items,
+        );
+        _commentTotal = page.total;
+        _commentPages = nextPage;
+      });
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _actionError = failureMessage(error);
+      });
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() {
+          _loadingMore = false;
+        });
+      }
+    }
+  }
+
+  void _onCommentChanged(String value) {
+    if (communityCodePointLength(value) <= maxCommentLength) {
+      _lastValidComment = value;
+      setState(() {
+        _actionError = null;
+      });
+      return;
+    }
+    // 超限不更新：恢复为上一个合法输入。
+    _commentController.value = TextEditingValue(
+      text: _lastValidComment,
+      selection: TextSelection.collapsed(offset: _lastValidComment.length),
+    );
+  }
+
+  Future<void> _submitComment() async {
+    if (_commentBusy) return;
+    if (!_requireAuth('登录后才能发表评论，请先登录或注册。')) return;
+    final text = _commentController.text.trim();
+    final length = communityCodePointLength(text);
+    if (length < 1 || length > maxCommentLength) {
+      setState(() {
+        _actionError = '评论内容需为 1–$maxCommentLength 个字符';
+      });
+      return;
+    }
+    setState(() {
+      _commentBusy = true;
+      _actionError = null;
+      _notice = null;
+    });
+    try {
+      final created = await _repo.comment(widget.postId, text);
+      if (!mounted) return;
+      final merged = mergeCommunityComments(
+        _comments ?? const <CommunityComment>[],
+        <CommunityComment>[created],
       );
+      final nextTotal = _commentTotal + 1;
+      _commentController.clear();
+      _lastValidComment = '';
+      setState(() {
+        _comments = merged;
+        _commentTotal = nextTotal > merged.length ? nextTotal : merged.length;
+        final latest = _post;
+        if (latest != null) {
+          _post = latest.copyWith(commentCount: latest.commentCount + 1);
+        }
+        _actionError = null;
+        _notice = '评论已发布';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _notice = null;
+        _actionError = failureMessage(error);
+      });
+      if (error is ApiException && error.status == 404) {
+        await _load();
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _commentBusy = false;
+        });
+      }
+    }
   }
 
-  Future<void> _showReportDialog() {
-    return showDialog<void>(
+  Future<void> _openDeletePostDialog() async {
+    if (_deletingPost) return;
+    setState(() {
+      _deletingPost = true;
+      _actionError = null;
+      _notice = null;
+    });
+    try {
+      final outcome = await showDialog<_DeletionOutcome>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _DeletePostDialog(repo: _repo, postId: widget.postId),
+      );
+      if (!mounted || outcome == null) return;
+      if (outcome.error != null) {
+        final error = outcome.error!;
+        setState(() {
+          _actionError = failureMessage(error);
+        });
+        if (error is ApiException && error.status == 404) {
+          await _load();
+        }
+        return;
+      }
+      if (!mounted) return;
+      notifyCommunityContentChanged();
+      Navigator.of(context).pop();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _deletingPost = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _openDeleteCommentDialog(CommunityComment comment) async {
+    if (_deletingComment) return;
+    setState(() {
+      _deletingComment = true;
+      _actionError = null;
+      _notice = null;
+    });
+    try {
+      final outcome = await showDialog<_DeletionOutcome>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) =>
+            _DeleteCommentDialog(repo: _repo, commentId: comment.id),
+      );
+      if (!mounted || outcome == null) return;
+      if (outcome.error != null) {
+        final error = outcome.error!;
+        setState(() {
+          _actionError = failureMessage(error);
+        });
+        if (error is ApiException && error.status == 404) {
+          await _load();
+        }
+        return;
+      }
+      final result = outcome.result! as CommentDeletion;
+      setState(() {
+        _comments = (_comments ?? const <CommunityComment>[])
+            .where((item) => item.id != result.id && item.id != comment.id)
+            .toList(growable: false);
+        _commentTotal = result.commentCount;
+        final latest = _post;
+        if (latest != null) {
+          _post = latest.copyWith(commentCount: result.commentCount);
+        }
+        _actionError = null;
+        _notice = '评论已删除';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _deletingComment = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _openReport(
+    String targetType,
+    int targetId,
+    String label,
+  ) async {
+    if (!_requireAuth('登录后才能举报，请先登录或注册。')) return;
+    final submitted = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(
-          Icons.flag_outlined,
-          color: CoslinkColors.primary,
-          size: 32,
-        ),
-        title: const Text(
-          '举报内容',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-        content: const Text(
-          '举报入口已预留。最小骨架暂未接入登录，因此还没有提交到管理后台。',
-          style: TextStyle(height: 1.55),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            style: FilledButton.styleFrom(
-              backgroundColor: CoslinkColors.primary,
-            ),
-            child: const Text('知道了'),
-          ),
-        ],
+      barrierDismissible: false,
+      builder: (_) => _ReportDialog(
+        repo: _repo,
+        targetType: targetType,
+        targetId: targetId,
+        label: label,
       ),
     );
-  }
-
-  void _showCommentPlaceholder() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('登录与评论写入接口会在下一阶段接入')));
+    if (!mounted) return;
+    if (submitted == true) {
+      setState(() {
+        _actionError = null;
+        _notice = '已提交举报，管理员会尽快处理。';
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final state = context.auth.state;
+    final scheme = Theme.of(context).colorScheme;
     final post = _post;
-    final canShowPost = post != null;
-    final likeCount = (post?.likeCount ?? 0) + _likeDelta;
-
-    return Scaffold(
-      backgroundColor: CoslinkColors.background,
-      appBar: AppBar(
-        backgroundColor: CoslinkColors.background,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        leadingWidth: 62,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 12),
-          child: IconButton(
-            tooltip: '返回',
-            onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back_rounded, size: 21),
-            style: IconButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: CoslinkColors.ink,
-              side: const BorderSide(color: CoslinkColors.line),
-            ),
-          ),
-        ),
-        title: const Text(
-          '动态详情',
-          style: TextStyle(
-            color: CoslinkColors.ink,
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: '更多',
-            onPressed: _showReportDialog,
-            icon: const Icon(Icons.more_horiz_rounded),
-            color: CoslinkColors.ink,
-          ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: RefreshIndicator(
-          color: CoslinkColors.primary,
-          backgroundColor: Colors.white,
-          onRefresh: _load,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
-            children: [
-              if (_loading && !canShowPost)
-                const SkeletonList(count: 1)
-              else if (_error != null && !canShowPost)
-                ErrorStateCard(message: _error!, onRetry: _load)
-              else if (canShowPost) ...[
-                PostCard(post: post, expandedBody: true, showDetailHint: false),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _PostActionButton(
-                        icon: _localLiked
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        label: _localLiked ? '已赞 $likeCount' : '赞 $likeCount',
-                        active: _localLiked,
-                        onTap: _toggleLike,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    _PostActionButton(
-                      icon: Icons.flag_outlined,
-                      label: '举报',
-                      onTap: _showReportDialog,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    const Text(
-                      '评论',
-                      style: TextStyle(
-                        color: CoslinkColors.ink,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: CoslinkColors.mint,
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                      child: Text(
-                        '${_commentsLoading ? post.commentCount : _commentTotal}',
-                        style: const TextStyle(
-                          color: CoslinkColors.primary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    const PillTag(
-                      label: '实时读取',
-                      icon: Icons.sync_rounded,
-                      background: CoslinkColors.mintLight,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (_commentsLoading)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 28),
-                    child: Center(
-                      child: SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.4,
-                          color: CoslinkColors.primary,
-                        ),
-                      ),
-                    ),
-                  )
-                else if (_commentsError != null && _comments.isEmpty)
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: CoslinkColors.line),
-                    ),
-                    child: Column(
-                      children: [
-                        const Icon(
-                          Icons.wifi_off_rounded,
-                          color: CoslinkColors.muted,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '评论加载失败：$_commentsError',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: CoslinkColors.muted,
-                            fontSize: 12,
-                            height: 1.45,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextButton.icon(
-                          onPressed: _load,
-                          icon: const Icon(Icons.refresh_rounded, size: 17),
-                          label: const Text('重新加载'),
-                          style: TextButton.styleFrom(
-                            foregroundColor: CoslinkColors.primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else if (_comments.isEmpty)
-                  const EmptyStateCard(
-                    icon: Icons.mode_comment_outlined,
-                    title: '还没有评论',
-                    message: '登录后可以写下第一条评论。',
-                  )
-                else ...[
-                  ..._comments.map((comment) => CommentCard(comment: comment)),
-                  if (_commentTotal > _comments.length)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        '已展示第一页 · 共 $_commentTotal 条评论',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: CoslinkColors.muted,
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    ),
-                ],
-              ],
-            ],
-          ),
-        ),
-      ),
-      bottomNavigationBar: _CommentComposerBar(onTap: _showCommentPlaceholder),
-    );
-  }
-}
-
-class _PostActionButton extends StatelessWidget {
-  const _PostActionButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.active = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: active ? const Color(0xFFFFECE9) : Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          height: 46,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: active ? const Color(0xFFF3C5BF) : CoslinkColors.line,
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 18,
-                color: active ? const Color(0xFFC45B52) : CoslinkColors.primary,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
+    final comments = _comments;
+    final signedIn = state.signedIn && state.user != null;
+    return DetailScaffold(
+      title: '动态详情',
+      onRefresh: _load,
+      children: [
+        if (post == null && _loadError != null)
+          _buildLoadFailure(context, scheme)
+        else if (post == null)
+          _buildLoading(scheme, restoring: state.restoring)
+        else ...[
+          if (_loadError != null) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                '刷新失败：$_loadError',
                 style: TextStyle(
-                  color: active
-                      ? const Color(0xFFC45B52)
-                      : CoslinkColors.primary,
+                  color: scheme.error,
                   fontSize: 12.5,
-                  fontWeight: FontWeight.w800,
+                  height: 1.45,
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CommentComposerBar extends StatelessWidget {
-  const _CommentComposerBar({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFFFAFBF8),
-        border: const Border(top: BorderSide(color: CoslinkColors.line)),
-        boxShadow: [
-          BoxShadow(
-            color: CoslinkColors.primaryDeep.withAlpha(12),
-            blurRadius: 20,
-            offset: const Offset(0, -6),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        minimum: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Material(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(15),
-                child: InkWell(
-                  onTap: onTap,
-                  borderRadius: BorderRadius.circular(15),
-                  child: Container(
-                    height: 45,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(15),
-                      border: Border.all(color: CoslinkColors.line),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(
-                          Icons.edit_outlined,
-                          size: 18,
-                          color: CoslinkColors.muted,
-                        ),
-                        SizedBox(width: 8),
-                        Text(
-                          '登录后参与评论',
-                          style: TextStyle(
-                            color: Color(0xFF8A9992),
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            IconButton.filled(
-              tooltip: '发送评论',
-              onPressed: onTap,
-              icon: const Icon(Icons.arrow_upward_rounded, size: 20),
-              style: IconButton.styleFrom(
-                backgroundColor: CoslinkColors.primary,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(45, 45),
               ),
             ),
           ],
+          _buildPostBody(post, scheme),
+          const SizedBox(height: 12),
+          _buildActionRow(post, scheme),
+          if (_notice != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _notice!,
+              style: TextStyle(
+                color: scheme.primary,
+                fontSize: 12.5,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          if (_actionError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _actionError!,
+              style: TextStyle(
+                color: scheme.error,
+                fontSize: 12.5,
+                height: 1.45,
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          if (!signedIn && !state.restoring) ...[
+            _buildAuthCard(scheme),
+            const SizedBox(height: 18),
+          ],
+          Text(
+            '评论 · $_commentTotal',
+            style: TextStyle(
+              color: scheme.onSurface,
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.2,
+            ),
+          ),
+          const SizedBox(height: 10),
+          ..._buildComments(scheme, comments),
+          if (signedIn) ...[const SizedBox(height: 14), _buildComposer(scheme)],
+        ],
+      ],
+    );
+  }
+
+  Widget _buildLoading(ColorScheme scheme, {required bool restoring}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 28),
+      child: Column(
+        children: [
+          SizedBox(
+            width: 26,
+            height: 26,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.4,
+              color: scheme.primary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            restoring ? '正在恢复登录状态…' : '正在加载动态…',
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoadFailure(BuildContext context, ColorScheme scheme) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _loadError ?? '动态加载失败',
+            style: TextStyle(
+              color: scheme.error,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '动态可能已被作者删除或被管理员移除。',
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 12.5,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton(onPressed: _load, child: const Text('重试')),
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                child: const Text('返回社区'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPostBody(CommunityPost post, ColorScheme scheme) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: scheme.outline),
+        boxShadow: [
+          BoxShadow(
+            color: CoslinkColors.primaryDeep.withAlpha(12),
+            blurRadius: 22,
+            offset: const Offset(0, 9),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              AuthorAvatar(name: post.author.displayName, size: 46),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            post.author.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: scheme.onSurface,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        if (post.isMine) ...[
+                          const SizedBox(width: 6),
+                          PillTag(
+                            label: '我的',
+                            background: scheme.secondaryContainer,
+                            foreground: scheme.onSecondaryContainer,
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      formatCommunityTime(post.createdAt?.toIso8601String()),
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!post.isPublished) ...[
+                const SizedBox(width: 8),
+                CommunityStatusBadge(status: post.status),
+              ],
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            post.body,
+            style: TextStyle(
+              color: scheme.onSurface,
+              fontSize: 15,
+              height: 1.62,
+            ),
+          ),
+          if (post.image != null) ...[
+            const SizedBox(height: 14),
+            RemoteOrDataImage(
+              source: post.image,
+              height: 260,
+              borderRadius: BorderRadius.circular(18),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionRow(CommunityPost post, ColorScheme scheme) {
+    return Row(
+      children: [
+        FilledButton.tonal(
+          onPressed: _likeBusy ? null : _toggleLike,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: Text(
+            post.likedByMe ? '已赞 ${post.likeCount}' : '赞 ${post.likeCount}',
+          ),
         ),
+        if (_likeBusy) ...[
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: scheme.primary,
+            ),
+          ),
+        ],
+        const Spacer(),
+        if (!post.isMine)
+          TextButton(
+            onPressed: () => _openReport('post', post.id, '动态'),
+            child: const Text('举报'),
+          )
+        else
+          TextButton(
+            onPressed: _deletingPost ? null : _openDeletePostDialog,
+            style: TextButton.styleFrom(foregroundColor: scheme.error),
+            child: Text(_deletingPost ? '删除中…' : '删除动态'),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildAuthCard(ColorScheme scheme) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: _authPrompt
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '登录后即可点赞、评论、举报，并在下方发表评论。',
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 12.5,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const AuthForm(),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '登录后即可点赞、评论、举报违规内容。',
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 12.5,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                FilledButton(
+                  onPressed: () {
+                    setState(() {
+                      _authPrompt = true;
+                      _actionError = null;
+                    });
+                  },
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 42),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Text('登录 / 注册'),
+                ),
+              ],
+            ),
+    );
+  }
+
+  List<Widget> _buildComments(
+    ColorScheme scheme,
+    List<CommunityComment>? comments,
+  ) {
+    if (comments == null) {
+      if (_loadError != null) {
+        return [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: scheme.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: scheme.outline),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  '评论加载失败：$_loadError',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 12.5,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: _load,
+                  icon: const Icon(Icons.refresh_rounded, size: 17),
+                  label: const Text('重新加载'),
+                ),
+              ],
+            ),
+          ),
+        ];
+      }
+      return [
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 18),
+          child: Center(
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2.4),
+            ),
+          ),
+        ),
+        Text(
+          '正在加载评论…',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
+        ),
+      ];
+    }
+    if (comments.isEmpty) {
+      return [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: scheme.outline),
+          ),
+          child: Text(
+            '还没有评论，来说两句吧。',
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 13.5,
+              height: 1.5,
+            ),
+          ),
+        ),
+      ];
+    }
+    final remaining = _commentTotal - comments.length;
+    return [
+      ...comments.map(
+        (comment) => CommentCard(
+          comment: comment,
+          enabled: !_deletingComment,
+          onDelete: comment.canDelete
+              ? () => _openDeleteCommentDialog(comment)
+              : null,
+          onReport: !comment.isMine
+              ? () => _openReport('comment', comment.id, '评论')
+              : null,
+        ),
+      ),
+      if (_loadingMore) ...[
+        const SizedBox(height: 4),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: LinearProgressIndicator(color: scheme.primary),
+        ),
+        const SizedBox(height: 8),
+      ],
+      if (remaining > 0) ...[
+        const SizedBox(height: 4),
+        OutlinedButton(
+          onPressed: _loadingMore ? null : _loadMoreComments,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(46),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: Text(_loadingMore ? '加载中…' : '加载更多评论（剩余 $remaining 条）'),
+        ),
+      ],
+    ];
+  }
+
+  Widget _buildComposer(ColorScheme scheme) {
+    final draftLength = communityCodePointLength(
+      _commentController.text.trim(),
+    );
+    final canSubmit =
+        !_commentBusy && draftLength >= 1 && draftLength <= maxCommentLength;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _commentController,
+            enabled: !_commentBusy,
+            minLines: 2,
+            maxLines: 5,
+            keyboardType: TextInputType.multiline,
+            onChanged: _onCommentChanged,
+            decoration: const InputDecoration(
+              labelText: '写评论',
+              hintText: '友善交流，分享你的看法…',
+              alignLabelWithHint: true,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$draftLength / $maxCommentLength',
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ),
+              FilledButton(
+                onPressed: canSubmit ? _submitComment : null,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Text(_commentBusy ? '发送中…' : '发表评论'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 }
 
-class _Result<T> {
-  const _Result._({this.value, this.error});
-
-  factory _Result.ok(T value) => _Result<T>._(value: value);
-  factory _Result.error(String error) => _Result<T>._(error: error);
+class _LoadResult<T> {
+  const _LoadResult.ok(T this.value) : error = null;
+  const _LoadResult.failure(this.error) : value = null;
 
   final T? value;
   final String? error;
+}
+
+class _DeletionOutcome {
+  const _DeletionOutcome.success(Object value) : result = value, error = null;
+  const _DeletionOutcome.failure(Object failure)
+    : result = null,
+      error = failure;
+
+  final Object? result;
+  final Object? error;
+}
+
+class _ReportDialog extends StatefulWidget {
+  const _ReportDialog({
+    required this.repo,
+    required this.targetType,
+    required this.targetId,
+    required this.label,
+  });
+
+  final CommunityRepository repo;
+  final String targetType;
+  final int targetId;
+  final String label;
+
+  @override
+  State<_ReportDialog> createState() => _ReportDialogState();
+}
+
+class _ReportDialogState extends State<_ReportDialog> {
+  final TextEditingController _controller = TextEditingController();
+  String _lastValid = '';
+  String? _error;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String value) {
+    if (communityCodePointLength(value) <= maxReportLength) {
+      _lastValid = value;
+      setState(() {
+        _error = null;
+      });
+      return;
+    }
+    _controller.value = TextEditingValue(
+      text: _lastValid,
+      selection: TextSelection.collapsed(offset: _lastValid.length),
+    );
+  }
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+    final reason = _controller.text.trim();
+    final length = communityCodePointLength(reason);
+    if (length < 1 || length > maxReportLength) {
+      setState(() {
+        _error = '请填写 1–$maxReportLength 个字符的举报理由';
+      });
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await widget.repo.report(
+        targetType: widget.targetType,
+        targetId: widget.targetId,
+        reason: reason,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = failureMessage(error);
+      });
+    }
+  }
+
+  void _cancel() {
+    if (_submitting) return;
+    Navigator.of(context).pop(false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final length = communityCodePointLength(_controller.text.trim());
+    final canSubmit = !_submitting && length >= 1 && length <= maxReportLength;
+    return PopScope(
+      canPop: !_submitting,
+      child: AlertDialog(
+        title: Text('举报${widget.label}'),
+        content: SizedBox(
+          width: 300,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '请说明举报理由，管理员会在后台「举报处理」中审核。',
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 12.5,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _controller,
+                  enabled: !_submitting,
+                  minLines: 3,
+                  maxLines: 5,
+                  keyboardType: TextInputType.multiline,
+                  onChanged: _onChanged,
+                  decoration: const InputDecoration(
+                    labelText: '举报理由',
+                    hintText: '例如：广告引流、不友善言论、虚假信息…',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '$length / $maxReportLength',
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 11.5,
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _error!,
+                    style: TextStyle(
+                      color: scheme.error,
+                      fontSize: 12.5,
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _submitting ? null : _cancel,
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: canSubmit ? _submit : null,
+            child: Text(_submitting ? '提交中…' : '提交举报'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeletePostDialog extends StatefulWidget {
+  const _DeletePostDialog({required this.repo, required this.postId});
+
+  final CommunityRepository repo;
+  final int postId;
+
+  @override
+  State<_DeletePostDialog> createState() => _DeletePostDialogState();
+}
+
+class _DeletePostDialogState extends State<_DeletePostDialog> {
+  bool _deleting = false;
+
+  Future<void> _confirm() async {
+    if (_deleting) return;
+    setState(() {
+      _deleting = true;
+    });
+    try {
+      await widget.repo.deletePost(widget.postId);
+      if (!mounted) return;
+      Navigator.of(context).pop(const _DeletionOutcome.success(true));
+    } catch (error) {
+      if (!mounted) return;
+      Navigator.of(context).pop(_DeletionOutcome.failure(error));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return PopScope(
+      canPop: !_deleting,
+      child: AlertDialog(
+        title: const Text('删除这条动态？'),
+        content: const Text('删除后动态、评论与点赞将一并移除，且无法恢复。'),
+        actions: [
+          TextButton(
+            onPressed: _deleting ? null : () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: _deleting ? null : _confirm,
+            style: TextButton.styleFrom(foregroundColor: scheme.error),
+            child: Text(_deleting ? '删除中…' : '确认删除'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeleteCommentDialog extends StatefulWidget {
+  const _DeleteCommentDialog({required this.repo, required this.commentId});
+
+  final CommunityRepository repo;
+  final int commentId;
+
+  @override
+  State<_DeleteCommentDialog> createState() => _DeleteCommentDialogState();
+}
+
+class _DeleteCommentDialogState extends State<_DeleteCommentDialog> {
+  bool _deleting = false;
+
+  Future<void> _confirm() async {
+    if (_deleting) return;
+    setState(() {
+      _deleting = true;
+    });
+    try {
+      final result = await widget.repo.deleteComment(widget.commentId);
+      if (!mounted) return;
+      Navigator.of(context).pop(_DeletionOutcome.success(result));
+    } catch (error) {
+      if (!mounted) return;
+      Navigator.of(context).pop(_DeletionOutcome.failure(error));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return PopScope(
+      canPop: !_deleting,
+      child: AlertDialog(
+        title: const Text('删除这条评论？'),
+        content: const Text('删除后无法恢复，评论数会同步更新。'),
+        actions: [
+          TextButton(
+            onPressed: _deleting ? null : () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: _deleting ? null : _confirm,
+            style: TextButton.styleFrom(foregroundColor: scheme.error),
+            child: Text(_deleting ? '删除中…' : '确认删除'),
+          ),
+        ],
+      ),
+    );
+  }
 }

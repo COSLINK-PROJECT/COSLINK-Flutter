@@ -17,7 +17,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final ApiClient _api = ApiClient();
+  final HttpApi _api = HttpApi();
   HealthStatus? _health;
   String? _error;
   bool _loading = true;
@@ -29,7 +29,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _checkHealth({bool showLoading = true}) async {
-    if (showLoading) {
+    if (showLoading && mounted) {
       setState(() {
         _loading = true;
         _error = null;
@@ -47,7 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       setState(() {
         _health = null;
-        _error = error.toString();
+        _error = failureMessage(error);
         _loading = false;
       });
     }
@@ -55,90 +55,99 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 126),
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        children: [
-          const _BrandHeader(),
-          const SizedBox(height: 18),
-          _HeroCard(onExploreServices: widget.onExploreServices),
-          const SizedBox(height: 14),
-          const _CapabilityRow(),
-          const SizedBox(height: 24),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '接口联调',
-                      style: TextStyle(
-                        color: CoslinkColors.ink,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.3,
+      child: RefreshIndicator(
+        color: scheme.primary,
+        backgroundColor: scheme.surface,
+        onRefresh: () => _checkHealth(showLoading: false),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 126),
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          children: [
+            _BrandHeader(online: _health?.isHealthy ?? false),
+            const SizedBox(height: 18),
+            _HeroCard(onExploreServices: widget.onExploreServices),
+            const SizedBox(height: 14),
+            const _CapabilityRow(),
+            const SizedBox(height: 24),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '接口联调',
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                        ),
                       ),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      '实时读取本地 PHP API 的健康状态',
-                      style: TextStyle(
-                        color: CoslinkColors.muted,
-                        fontSize: 12,
+                      const SizedBox(height: 4),
+                      Text(
+                        '实时读取本地 PHP API 的健康状态',
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              PillTag(
-                label: _loading
-                    ? '检测中'
-                    : _error == null
-                    ? 'LIVE'
-                    : 'OFFLINE',
-                background: _loading
-                    ? const Color(0xFFEAF0E8)
-                    : _error == null
-                    ? CoslinkColors.mint
-                    : const Color(0xFFFFEDEA),
-                foreground: _loading
-                    ? CoslinkColors.muted
-                    : _error == null
-                    ? CoslinkColors.primary
-                    : CoslinkColors.danger,
-                icon: _loading
-                    ? Icons.sync_rounded
-                    : _error == null
-                    ? Icons.check_circle_rounded
-                    : Icons.error_outline_rounded,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          _HealthCard(
-            loading: _loading,
-            health: _health,
-            error: _error,
-            apiBaseUrl: _api.baseUrl,
-            onRetry: () => _checkHealth(),
-          ),
-        ],
+                PillTag(
+                  label: _loading
+                      ? '检测中'
+                      : _error == null
+                      ? 'LIVE'
+                      : 'OFFLINE',
+                  background: _loading
+                      ? scheme.surfaceContainerHighest
+                      : _error == null
+                      ? scheme.secondaryContainer
+                      : scheme.error.withAlpha(26),
+                  foreground: _loading
+                      ? scheme.onSurfaceVariant
+                      : _error == null
+                      ? scheme.onSecondaryContainer
+                      : scheme.error,
+                  icon: _loading
+                      ? Icons.sync_rounded
+                      : _error == null
+                      ? Icons.check_circle_rounded
+                      : Icons.error_outline_rounded,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _HealthCard(
+              loading: _loading,
+              health: _health,
+              error: _error,
+              apiBaseUrl: _api.baseUrl,
+              onRetry: () => _checkHealth(),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _BrandHeader extends StatelessWidget {
-  const _BrandHeader();
+  const _BrandHeader({required this.online});
+
+  final bool online;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
         Container(
@@ -171,24 +180,24 @@ class _BrandHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 10),
-        const Column(
+        Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'COSLINK',
               style: TextStyle(
-                color: CoslinkColors.ink,
+                color: scheme.onSurface,
                 fontSize: 20,
                 height: 1,
                 fontWeight: FontWeight.w900,
                 letterSpacing: 1.2,
               ),
             ),
-            SizedBox(height: 4),
+            const SizedBox(height: 4),
             Text(
               'CREATIVE COMMUNITY',
               style: TextStyle(
-                color: CoslinkColors.muted,
+                color: scheme.onSurfaceVariant,
                 fontSize: 9,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 1.25,
@@ -197,11 +206,11 @@ class _BrandHeader extends StatelessWidget {
           ],
         ),
         const Spacer(),
-        const PillTag(
-          label: 'FLUTTER',
+        PillTag(
+          label: online ? 'FLUTTER · LIVE' : 'FLUTTER',
           icon: Icons.bolt_rounded,
-          background: CoslinkColors.mint,
-          foreground: CoslinkColors.primary,
+          background: scheme.secondaryContainer,
+          foreground: scheme.onSecondaryContainer,
         ),
       ],
     );
@@ -443,17 +452,17 @@ class _CapabilityRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Row(
+    return Row(
       children: [
         Expanded(
           child: _CapabilityCard(
             icon: Icons.cloud_done_rounded,
             title: '真实接口',
-            caption: '社区动态',
-            color: CoslinkColors.primary,
+            caption: '服务 · 预约 · 社区',
+            color: Theme.of(context).colorScheme.primary,
           ),
         ),
-        SizedBox(width: 8),
+        const SizedBox(width: 8),
         Expanded(
           child: _CapabilityCard(
             icon: Icons.blur_on_rounded,
@@ -462,12 +471,12 @@ class _CapabilityRow extends StatelessWidget {
             color: CoslinkColors.sky,
           ),
         ),
-        SizedBox(width: 8),
+        const SizedBox(width: 8),
         Expanded(
           child: _CapabilityCard(
             icon: Icons.bolt_rounded,
             title: 'Flutter',
-            caption: '热重载开发',
+            caption: '跨端开发',
             color: CoslinkColors.amber,
           ),
         ),
@@ -491,12 +500,13 @@ class _CapabilityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: scheme.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: CoslinkColors.line),
+        border: Border.all(color: scheme.outline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -505,8 +515,8 @@ class _CapabilityCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             title,
-            style: const TextStyle(
-              color: CoslinkColors.ink,
+            style: TextStyle(
+              color: scheme.onSurface,
               fontSize: 12.5,
               fontWeight: FontWeight.w800,
             ),
@@ -516,7 +526,7 @@ class _CapabilityCard extends StatelessWidget {
             caption,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: CoslinkColors.muted, fontSize: 10.5),
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10.5),
           ),
         ],
       ),
@@ -541,21 +551,27 @@ class _HealthCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final card = BoxDecoration(
+      color: scheme.surface,
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(color: scheme.outline),
+    );
     if (loading) {
       return Container(
         padding: const EdgeInsets.all(18),
-        decoration: _cardDecoration,
-        child: const Row(
+        decoration: card,
+        child: Row(
           children: [
             SizedBox(
               width: 22,
               height: 22,
               child: CircularProgressIndicator(
                 strokeWidth: 2.4,
-                color: CoslinkColors.primary,
+                color: scheme.primary,
               ),
             ),
-            SizedBox(width: 12),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -563,16 +579,16 @@ class _HealthCard extends StatelessWidget {
                   Text(
                     '正在检测 PHP API',
                     style: TextStyle(
-                      color: CoslinkColors.ink,
+                      color: scheme.onSurface,
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  SizedBox(height: 3),
+                  const SizedBox(height: 3),
                   Text(
                     'GET /api/v1/health',
                     style: TextStyle(
-                      color: CoslinkColors.muted,
+                      color: scheme.onSurfaceVariant,
                       fontSize: 11.5,
                     ),
                   ),
@@ -587,19 +603,19 @@ class _HealthCard extends StatelessWidget {
     if (error != null || health == null) {
       return Container(
         padding: const EdgeInsets.all(18),
-        decoration: _cardDecoration,
+        decoration: card,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const _StatusOrb(online: false),
+                _StatusOrb(online: false),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Text(
                     'API 未连接',
                     style: TextStyle(
-                      color: CoslinkColors.ink,
+                      color: scheme.onSurface,
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
                     ),
@@ -609,10 +625,6 @@ class _HealthCard extends StatelessWidget {
                   onPressed: onRetry,
                   icon: const Icon(Icons.refresh_rounded, size: 17),
                   label: const Text('重新检测'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: CoslinkColors.primary,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
                 ),
               ],
             ),
@@ -621,8 +633,8 @@ class _HealthCard extends StatelessWidget {
               error ?? '没有读取到健康状态',
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: CoslinkColors.muted,
+              style: TextStyle(
+                color: scheme.onSurfaceVariant,
                 fontSize: 12,
                 height: 1.45,
               ),
@@ -637,7 +649,7 @@ class _HealthCard extends StatelessWidget {
     final status = health!;
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: _cardDecoration,
+      decoration: card,
       child: Column(
         children: [
           Row(
@@ -650,17 +662,17 @@ class _HealthCard extends StatelessWidget {
                   children: [
                     Text(
                       status.isHealthy ? 'API 已连接' : 'API 状态异常',
-                      style: const TextStyle(
-                        color: CoslinkColors.ink,
+                      style: TextStyle(
+                        color: scheme.onSurface,
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
-                      '${status.service} · ${status.status.toUpperCase()}',
-                      style: const TextStyle(
-                        color: CoslinkColors.muted,
+                      '服务 ${status.service} · 状态 ${status.status}',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
                         fontSize: 11.5,
                       ),
                     ),
@@ -671,36 +683,19 @@ class _HealthCard extends StatelessWidget {
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh_rounded, size: 17),
                 label: const Text('重新检测'),
-                style: TextButton.styleFrom(
-                  foregroundColor: CoslinkColors.primary,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          const Divider(),
-          const SizedBox(height: 12),
-          _MetaLine(label: '接口地址', value: status.baseUrl),
-          const SizedBox(height: 8),
-          _MetaLine(label: '请求 ID', value: status.requestId ?? '—'),
+          const SizedBox(height: 10),
+          _MetaLine(label: '接口地址', value: apiBaseUrl),
+          if (status.requestId != null) ...[
+            const SizedBox(height: 8),
+            _MetaLine(label: '请求 ID', value: status.requestId!),
+          ],
         ],
       ),
     );
   }
-
-  BoxDecoration get _cardDecoration => BoxDecoration(
-    color: Colors.white,
-    borderRadius: BorderRadius.circular(24),
-    border: Border.all(color: CoslinkColors.line),
-    boxShadow: [
-      BoxShadow(
-        color: CoslinkColors.primaryDeep.withAlpha(10),
-        blurRadius: 20,
-        offset: const Offset(0, 8),
-      ),
-    ],
-  );
 }
 
 class _StatusOrb extends StatelessWidget {
@@ -710,7 +705,8 @@ class _StatusOrb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = online ? const Color(0xFF3D9B78) : CoslinkColors.danger;
+    final scheme = Theme.of(context).colorScheme;
+    final color = online ? scheme.primary : scheme.error;
     return Container(
       width: 34,
       height: 34,
@@ -718,15 +714,10 @@ class _StatusOrb extends StatelessWidget {
         color: color.withAlpha(26),
         shape: BoxShape.circle,
       ),
-      alignment: Alignment.center,
-      child: Container(
-        width: 9,
-        height: 9,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          boxShadow: [BoxShadow(color: color.withAlpha(80), blurRadius: 6)],
-        ),
+      child: Icon(
+        online ? Icons.check_circle_rounded : Icons.cloud_off_rounded,
+        color: color,
+        size: 19,
       ),
     );
   }
@@ -740,31 +731,40 @@ class _MetaLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 64,
-          child: Text(
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withAlpha(120),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Text(
             label,
-            style: const TextStyle(color: CoslinkColors.muted, fontSize: 11.5),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              color: CoslinkColors.ink,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              fontFamily: 'monospace',
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
             ),
           ),
-        ),
-      ],
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
