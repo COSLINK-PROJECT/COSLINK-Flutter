@@ -8,6 +8,7 @@ import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/state_views.dart';
 import 'favorites.dart';
 import 'market_repository.dart';
+import '../creators/creator_search_screen.dart';
 import 'service_detail_screen.dart';
 
 const _sorts = <String, String>{
@@ -193,19 +194,32 @@ class _ServicesScreenState extends State<ServicesScreen> {
       children: [
         const SizedBox(height: 16),
         const _MarketHero(),
-        if (context.auth.state.signedIn)
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => const FavoritesScreen(),
+                  builder: (_) => const CreatorSearchScreen(),
                 ),
               ),
-              icon: const Icon(Icons.favorite_border),
-              label: const Text('收藏的服务'),
+              icon: const Icon(Icons.people_alt_outlined),
+              label: const Text('找创作者'),
             ),
-          ),
+            if (context.auth.state.signedIn)
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const FavoritesScreen(),
+                  ),
+                ),
+                icon: const Icon(Icons.favorite_border),
+                label: const Text('收藏的服务'),
+              ),
+          ],
+        ),
         const SizedBox(height: 16),
         _buildFilters(scheme, categories),
         const SizedBox(height: 16),

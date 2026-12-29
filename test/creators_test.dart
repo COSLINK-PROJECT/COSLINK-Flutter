@@ -49,6 +49,36 @@ Future<AuthRepository> _signedInAuth(FakeTransport fake) async {
 }
 
 void main() {
+  test('CreatorRepository search 发送筛选条件并解析分页', () async {
+    final fake = FakeTransport((request) {
+      if (request.path == 'auth/login') return _authEnvelope();
+      if (request.path == 'creators') {
+        expect(request.method, 'GET');
+        expect(request.query, {
+          'type': 'photographer',
+          'city': '杭州',
+          'page': '2',
+        });
+        return envelope({
+          'total': 21,
+          'items': [
+            _creatorJson(id: 9, type: 'photographer', name: '影', city: '杭州'),
+          ],
+        });
+      }
+      throw StateError('unexpected ${request.method} ${request.path}');
+    });
+    final repository = CreatorRepository(await _signedInAuth(fake));
+    final page = await repository.search(
+      type: 'photographer',
+      city: ' 杭州 ',
+      page: 2,
+    );
+    expect(page.total, 21);
+    expect(page.items.single.id, 9);
+    expect(page.items.single.role, '摄影师');
+  });
+
   group('Creator 模型', () {
     test('Creator.fromJson 解析字段、身份与金额展示', () {
       final creator = Creator.fromJson(_creatorJson());

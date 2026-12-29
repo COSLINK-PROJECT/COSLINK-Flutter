@@ -93,6 +93,12 @@ class ApplicationRecord {
   }
 }
 
+class CreatorPage {
+  const CreatorPage({required this.total, required this.items});
+  final int total;
+  final List<Creator> items;
+}
+
 class CreatorHistory {
   const CreatorHistory({this.records = const [], this.profiles = const []});
 

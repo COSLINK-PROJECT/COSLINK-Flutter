@@ -22,6 +22,26 @@ class CreatorRepository {
     return CreatorHistory(records: applications, profiles: profiles);
   }
 
+  /// 公开搜索已认证创作者：按身份与城市筛选，每页 20 位。
+  Future<CreatorPage> search({
+    String type = '',
+    String city = '',
+    int page = 1,
+  }) async {
+    final envelope = await _auth.transport.request(
+      'GET',
+      'creators',
+      query: {'type': type, 'city': city.trim(), 'page': '$page'},
+    );
+    final data = dataOf(envelope);
+    return CreatorPage(
+      total: asInt(data['total']),
+      items: asJsonList(data['items'])
+          .map(Creator.fromJson)
+          .toList(growable: false),
+    );
+  }
+
   Future<void> submit(Map<String, String> fields, Uint8List jpeg) async {
     await _auth.upload(
       'creators/apply',
