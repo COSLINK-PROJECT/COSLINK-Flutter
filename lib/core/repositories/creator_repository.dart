@@ -42,6 +42,15 @@ class CreatorRepository {
     );
   }
 
+  /// 当前创作者收到的全部评价（含已隐藏与隐藏原因）。
+  Future<CreatorReviewPage> receivedReviews({int page = 1}) async {
+    final data = await _auth.authorized(
+      'creators/me/reviews',
+      query: {'page': '$page'},
+    );
+    return CreatorReviewPage.fromJson(data);
+  }
+
   Future<void> submit(Map<String, String> fields, Uint8List jpeg) async {
     await _auth.upload(
       'creators/apply',

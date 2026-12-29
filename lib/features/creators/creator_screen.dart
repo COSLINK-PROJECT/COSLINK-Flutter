@@ -10,6 +10,7 @@ import '../bookings/schedule_screen.dart';
 import '../services/my_services_screen.dart';
 import '../services/service_edit_screen.dart';
 import 'creator_edit_screen.dart';
+import 'creator_reviews_screen.dart';
 import 'public_creator_screen.dart';
 
 /// 创作者中心：入驻记录、驳回重提、申请表单，对齐 Android `CreatorScreen`。
@@ -165,6 +166,15 @@ class _CreatorScreenState extends State<CreatorScreen> {
             caption: '创建套餐、上传封面、提交审核',
             actionLabel: '管理服务',
             onPressed: () => _push((_) => const MyServicesScreen()),
+          ),
+        );
+        children.add(const SizedBox(height: 10));
+        children.add(
+          _CreatorEntryCard(
+            title: '收到的评价',
+            caption: '查看客户评分与反馈，已隐藏评价会标注原因',
+            actionLabel: '查看评价',
+            onPressed: () => _push((_) => const CreatorReviewsScreen()),
           ),
         );
         children.add(const SizedBox(height: 10));

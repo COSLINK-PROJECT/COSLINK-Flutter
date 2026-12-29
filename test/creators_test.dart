@@ -79,6 +79,46 @@ void main() {
     expect(page.items.single.role, '摄影师');
   });
 
+  test('CreatorRepository receivedReviews 携带用户身份并解析隐藏评价', () async {
+    final fake = FakeTransport((request) {
+      if (request.path == 'auth/login') return _authEnvelope();
+      expect(request.method, 'GET');
+      expect(request.path, 'creators/me/reviews');
+      expect(request.query, {'page': '2'});
+      expect(request.bearer, 'access-1');
+      return envelope({
+        'total': 21,
+        'count': 20,
+        'average': 4.6,
+        'items': [
+          {
+            'id': 5,
+            'rating': 2,
+            'content': '与描述有出入',
+            'status': 'hidden',
+            'hidden_reason': '含不当用语',
+            'service_id': 9,
+            'service_title': '城市夜景拍摄',
+            'package_name': '基础套餐',
+            'author': {'id': 8, 'nickname': '小树'},
+            'created_at': '2026-12-03T00:00:00Z',
+          },
+        ],
+      });
+    });
+    final page = await CreatorRepository(await _signedInAuth(fake))
+        .receivedReviews(page: 2);
+    expect(page.total, 21);
+    expect(page.count, 20);
+    expect(page.average, 4.6);
+    final review = page.items.single;
+    expect(review.hidden, isTrue);
+    expect(review.hiddenReason, '含不当用语');
+    expect(review.serviceTitle, '城市夜景拍摄');
+    expect(review.authorNickname, '小树');
+    expect(review.packageName, '基础套餐');
+  });
+
   group('Creator 模型', () {
     test('Creator.fromJson 解析字段、身份与金额展示', () {
       final creator = Creator.fromJson(_creatorJson());

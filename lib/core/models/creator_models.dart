@@ -105,6 +105,75 @@ class CreatorPage {
   final List<Creator> items;
 }
 
+class CreatorReview {
+  const CreatorReview({
+    required this.id,
+    required this.rating,
+    required this.content,
+    required this.status,
+    required this.hiddenReason,
+    required this.serviceId,
+    required this.serviceTitle,
+    required this.packageName,
+    required this.authorNickname,
+    required this.createdAt,
+  });
+
+  final int id;
+  final int rating;
+  final String content;
+  final String status;
+  final String hiddenReason;
+  final int serviceId;
+  final String serviceTitle;
+  final String packageName;
+  final String authorNickname;
+  final String createdAt;
+
+  bool get hidden => status == 'hidden';
+
+  factory CreatorReview.fromJson(Map<String, dynamic> json) {
+    final author = asJsonMap(json['author']);
+    return CreatorReview(
+      id: asInt(json['id']),
+      rating: asInt(json['rating']),
+      content: asString(json['content']),
+      status: asString(json['status']),
+      hiddenReason: asString(json['hidden_reason']),
+      serviceId: asInt(json['service_id']),
+      serviceTitle: asString(json['service_title']),
+      packageName: asString(json['package_name']),
+      authorNickname: asString(author['nickname']),
+      createdAt: asString(json['created_at']),
+    );
+  }
+}
+
+class CreatorReviewPage {
+  const CreatorReviewPage({
+    required this.total,
+    required this.count,
+    required this.average,
+    required this.items,
+  });
+
+  final int total;
+  final int count;
+  final double? average;
+  final List<CreatorReview> items;
+
+  factory CreatorReviewPage.fromJson(Map<String, dynamic> json) {
+    return CreatorReviewPage(
+      total: asInt(json['total']),
+      count: asInt(json['count']),
+      average: asNullableDouble(json['average']),
+      items: asJsonList(json['items'])
+          .map(CreatorReview.fromJson)
+          .toList(growable: false),
+    );
+  }
+}
+
 class CreatorHistory {
   const CreatorHistory({this.records = const [], this.profiles = const []});
 
