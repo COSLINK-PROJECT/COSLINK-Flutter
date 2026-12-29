@@ -1,6 +1,6 @@
 # COSLINK-Flutter
 
-COSLINK 的 Flutter 移动端客户端（Android 优先），由原 Kotlin/Jetpack Compose 客户端迁移而来。当前版本覆盖账号、个人资料、创作者入驻、服务市场、创作者服务管理、档期、预约、通知、私信、社区完整读写与外观主题，并保留液态玻璃五栏导航与独立详情页路由。
+COSLINK 的 Flutter 移动端客户端（Android 优先），由原 Kotlin/Jetpack Compose 客户端迁移而来。当前版本覆盖账号、个人资料、创作者入驻、服务市场、创作者服务管理、档期、预约与评价、通知、私信、社区完整读写与外观主题，并保留液态玻璃五栏导航与独立详情页路由。
 
 ## 功能清单
 
@@ -9,11 +9,12 @@ COSLINK 的 Flutter 移动端客户端（Android 优先），由原 Kotlin/Jetpa
 | 首页 | 品牌主视觉、服务市场入口、PHP API 健康检查（实时 `LIVE/OFFLINE` 与请求 ID） | `GET /health` |
 | 认证 | 邮箱验证码注册、邮箱登录、会话恢复、401 单飞刷新轮换、退出、退出其他设备、修改密码；Token 通过 Android Keystore AES-GCM 加密持久化，Keystore 不可用时降级为仅内存会话并提示 | `POST /auth/email/send`、`/auth/register`、`/auth/login`、`/auth/refresh`、`/auth/logout`、`/auth/password`、`/auth/logout-others`、`GET /users/profile` |
 | 我的 | 游客内嵌登录/注册表单；已登录展示头像、昵称、邮箱、城市、简介、认证状态；编辑资料（昵称/城市/简介/头像上传或移除）；设置（跟随系统/浅色/深色外观、退出其他设备、修改密码） | `GET/POST /users/profile`（multipart） |
-| 创作者中心 | 六种身份入驻申请（作品图上传）、审核记录、驳回后修改重提、通过后查看公开主页/编辑资料/发布服务；入口：我的服务、我的档期、接单管理 | `POST /creators/apply`、`GET/PUT /creators/me`、`GET /creators/{id}` |
+| 创作者中心 | 六种身份入驻申请（作品图上传）、审核记录、驳回后修改重提、通过后查看公开主页/编辑资料/发布服务；入口：我的服务、我的档期、接单管理、收到的评价 | `POST /creators/apply`、`GET/PUT /creators/me`、`GET /creators/{id}` |
 | 服务市场 | 公开浏览：分类筛选、城市、价格区间（元→分）、排序（最新/价格升/降）、分页；服务详情（封面、案例图集、服务范围/方式、套餐、评分汇总与最新评价、收藏按钮、查看全部评价）与公开创作者主页（含评分）；「找创作者」按身份/城市搜索；登录后「收藏的服务」分页列表；从套餐进入预约 | `GET /services/categories`、`GET /services`、`GET /services/{id}`、`GET /services/{id}/reviews`、`GET /services/{id}/favorite`、`POST/DELETE /services/{id}/favorite`、`GET /services/favorites`、`GET /creators`、`GET /creators/{id}` |
 | 创作者服务 | 我的服务：草稿/审核中/已发布/已驳回/已下架；创建/编辑 1–5 个套餐的服务与服务范围、上传/删除封面、管理最多 6 张案例图（仅草稿/驳回/下架可改）、提交审核、重新提交、下架 | `GET /services/mine`、`POST /services`、`PUT /services/{id}`、`POST /services/{id}/submit\|offline`、`POST/DELETE /services/{id}/cover`、`GET/POST /services/{id}/images`、`DELETE /services/{id}/images/{imageId}` |
 | 档期 | 设置通用或绑定服务的可预约时段（日期+时间+15–1440 分钟，本地时区转带偏移 ISO 8601）、查看占用与预约编号、已占用不可删除 | `GET /schedules/mine`、`POST /schedules`、`DELETE /schedules/{id}`、`GET /creators/{profileId}/schedules` |
-| 预约 | 选择套餐与公开档期、联系人/电话/备注校验、幂等键创建、409 自动刷新档期；我的预约/接单管理、7 种状态筛选、分页、详情快照与时间线、按身份与状态展示可执行动作（接受/拒绝/取消/开始/完成/争议）、每动作独立幂等键重试、预约内「联系对方」 | `POST /bookings`、`GET /bookings`、`GET /bookings/{id}`、`POST /bookings/{id}/accept\|reject\|cancel\|start\|complete\|dispute` |
+| 预约 | 选择套餐与公开档期、联系人/电话/备注校验、幂等键创建、409 自动刷新档期；我的预约/接单管理、7 种状态筛选、分页、详情快照与时间线、按身份与状态展示可执行动作（接受/拒绝/取消/开始/完成/争议）、每动作独立幂等键重试、预约内「联系对方」；已完成预约可评价（1–5 星 + 1–500 字、幂等键重试、409/404 自动刷新详情） | `POST /bookings`、`GET /bookings`、`GET /bookings/{id}`、`POST /bookings/{id}/accept\|reject\|cancel\|start\|complete\|dispute`、`POST /bookings/{id}/reviews` |
+| 评价 | 预约详情：服务完成后客户提交 1–5 星评价（内容 1–500 字、幂等键、失败保留输入、409/404 重新拉取）；已评价展示星级/内容/时间与「已公开展示 / 已被平台隐藏（原因）」状态，时间线记录评价；创作者中心「收到的评价」：公开评分汇总、全部收到条数、隐藏原因与分页加载；通知新增 `booking_reviewed` / `review_moderation` 标签 | `POST /bookings/{id}/reviews`、`GET /creators/me/reviews` |
 | 通知 | 未读/总数、全部标为已读、单条已读后打开关联预约、分页、刷新；点击失败不阻断跳转 | `GET /notifications`、`POST /notifications/read` |
 | 私信 | 会话列表（未读汇总、99+ 徽标、最后消息预览、分页）；全屏聊天：6 秒前台短轮询、`before_id` 加载更早、发送（1–2000 码点）、已读回执（仅对方最新消息 id 增大时提交） | `GET /conversations`、`POST /conversations`、`GET/POST /conversations/{id}/messages`、`POST /conversations/{id}/read` |
 | 社区 | 游客匿名浏览「最新动态」，登录后「我的动态」（含 hidden/removed 状态）；发布文字+单图（本地压缩 JPEG）；详情：点赞/取消、评论、删除动态/评论（作者权限确认）、举报动态/评论（422/409 保留弹窗说明）、返回自动刷新 | `GET /community/posts`、`GET /community/posts/{id}`、`GET /community/posts/{id}/comments`、`GET /community/mine`、`POST/DELETE /community/posts/{id}`、`POST/DELETE /community/posts/{id}/like`、`POST /community/posts/{id}/comments`、`DELETE /community/comments/{id}`、`POST /community/reports` |
@@ -63,7 +64,7 @@ android/app/src/main/kotlin/.../MainActivity.kt
 
 ## 本地开发与运行
 
-要求：Flutter SDK（`/Volumes/Samsung/vibetools/flutter`，Dart 3.14+）、JDK 21、Android SDK（compileSdk 由 Flutter 提供），本地 PHP API 0.6.0 及以上。
+要求：Flutter SDK（`/Volumes/Samsung/vibetools/flutter`，Dart 3.14+）、JDK 21、Android SDK（compileSdk 由 Flutter 提供），本地 PHP API 0.7.0 及以上。
 
 ```sh
 cd /Volumes/Samsung/VibeCoding/COSLINK/COSLINK-Flutter
@@ -134,10 +135,10 @@ PUB_HOSTED_URL=https://pub.flutter-io.cn \
 
 1. 商品、漫展模块未迁移（原 Android 客户端也仅为占位）。
 2. 聊天的「加载更早」不保留滚动锚点（与原 Android 行为一致）；轮询失败静默，手动刷新才显示错误。
-3. 关注等需求文档内但原客户端未实现的功能不在本次迁移范围；服务评价展示、收藏与找创作者已接入（见上表）。
+3. 关注等需求文档内但原客户端未实现的功能不在本次迁移范围；服务评价提交/展示/收到评价、收藏与找创作者已接入（见上表）。
 4. 未实现 Flutter 端线上热更新；开发期可用热重载，正式发布遵循应用商店规则。
 5. 无在线支付；预约、争议裁决（管理后台）与通知流程与原版本一致。
-6. 本次 2.2/2.3 扩展（编辑创作者资料、服务范围与案例图、服务收藏、找创作者、评价展示与全部评价页）已通过 Flutter 单元/模型测试与 PHP `tests/workflow.php` 真实接口回归验证，尚未在 APKSim 逐项手工点验；APKSim 旧记录仅覆盖迁移前的页面流程。
+6. 本次 2.2/2.3/2.4 评价扩展（编辑创作者资料、服务范围与案例图、服务收藏、找创作者、评价展示与全部评价页）已通过 Flutter 单元/模型测试与 PHP `tests/workflow.php` 真实接口回归验证，尚未在 APKSim 逐项手工点验；APKSim 旧记录仅覆盖迁移前的页面流程。
 
 ## 仓库
 

@@ -1,4 +1,8 @@
+import '../../core/models/service_models.dart';
 import '../../core/utils/json_utils.dart';
+
+export '../../core/models/service_models.dart'
+    show ServiceReview, ServiceReviewPage;
 
 /// 服务评价相关模型：与后端 `/services/{id}/reviews`、`/creators/me/reviews`、
 /// `/bookings/{id}/reviews` 的字段逐项对应（金额/时间为服务端格式，展示层负责转换）。
@@ -27,6 +31,26 @@ class ReviewAuthor {
     return ReviewAuthor(
       id: asInt(json['id']),
       nickname: asString(json['nickname']),
+    );
+  }
+}
+
+/// 公开评价分页的便捷判断与追加（复用 `core/models/service_models.dart` 的 ServiceReview 模型）。
+extension ServiceReviewPageX on ServiceReviewPage {
+  bool get hasMore => items.length < total;
+
+  int get remaining => (total - items.length).clamp(0, total);
+
+  int countFor(int stars) => distribution[stars] ?? 0;
+
+  /// 追加下一页；汇总值以新页为准（服务端每次返回同一份汇总）。
+  ServiceReviewPage appended(ServiceReviewPage next) {
+    return ServiceReviewPage(
+      total: next.total,
+      count: next.count,
+      average: next.average,
+      distribution: next.distribution,
+      items: <ServiceReview>[...items, ...next.items],
     );
   }
 }

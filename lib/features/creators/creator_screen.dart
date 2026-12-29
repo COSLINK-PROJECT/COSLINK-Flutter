@@ -7,6 +7,7 @@ import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/photo_picker.dart';
 import '../bookings/bookings_screen.dart';
 import '../bookings/schedule_screen.dart';
+import '../reviews/received_reviews_screen.dart';
 import '../services/my_services_screen.dart';
 import '../services/service_edit_screen.dart';
 import 'creator_edit_screen.dart';
@@ -194,6 +195,15 @@ class _CreatorScreenState extends State<CreatorScreen> {
             actionLabel: '查看预约',
             onPressed: () =>
                 _push((_) => const BookingsScreen(initialRole: 'creator')),
+          ),
+        );
+        children.add(const SizedBox(height: 10));
+        children.add(
+          _CreatorEntryCard(
+            title: '收到的评价',
+            caption: '查看客户评分与评价内容，了解服务口碑',
+            actionLabel: '查看评价',
+            onPressed: () => _push((_) => const ReceivedReviewsScreen()),
           ),
         );
       }
