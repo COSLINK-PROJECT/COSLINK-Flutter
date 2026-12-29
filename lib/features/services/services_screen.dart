@@ -6,6 +6,7 @@ import '../../core/models/service_models.dart';
 import '../../core/state/app_scope.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/state_views.dart';
+import 'favorites.dart';
 import 'market_repository.dart';
 import 'service_detail_screen.dart';
 
@@ -192,6 +193,19 @@ class _ServicesScreenState extends State<ServicesScreen> {
       children: [
         const SizedBox(height: 16),
         const _MarketHero(),
+        if (context.auth.state.signedIn)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const FavoritesScreen(),
+                ),
+              ),
+              icon: const Icon(Icons.favorite_border),
+              label: const Text('收藏的服务'),
+            ),
+          ),
         const SizedBox(height: 16),
         _buildFilters(scheme, categories),
         const SizedBox(height: 16),

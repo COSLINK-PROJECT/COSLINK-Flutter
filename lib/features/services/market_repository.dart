@@ -58,6 +58,29 @@ class MarketRepository {
     );
   }
 
+  Future<bool> favorite(int id, {bool? setTo}) async {
+    final data = await _auth.authorized(
+      'services/$id/favorite',
+      method: setTo == null
+          ? 'GET'
+          : setTo
+          ? 'POST'
+          : 'DELETE',
+    );
+    return asBool(data['favorited']);
+  }
+
+  Future<ServicePage> favorites(int page) async {
+    final data = await _auth.authorized(
+      'services/favorites',
+      query: {'page': '$page'},
+    );
+    return ServicePage(
+      total: asInt(data['total']),
+      items: asJsonList(data['items']).map(ServiceCardItem.fromJson).toList(),
+    );
+  }
+
   Future<ServiceDetail> serviceDetail(int id) async {
     final envelope = await _auth.transport.request('GET', 'services/$id');
     return ServiceDetail.fromJson(dataOf(envelope));

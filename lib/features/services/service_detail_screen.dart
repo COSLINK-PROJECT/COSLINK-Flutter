@@ -9,6 +9,7 @@ import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/state_views.dart';
 import '../bookings/booking_create_screen.dart';
 import '../creators/public_creator_screen.dart';
+import 'favorites.dart';
 import 'market_repository.dart';
 
 class ServiceDetailScreen extends StatefulWidget {
@@ -161,6 +162,14 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
         ),
       ),
       const SizedBox(height: 14),
+      if (context.auth.state.signedIn)
+        Align(
+          alignment: Alignment.centerRight,
+          child: FavoriteButton(
+            item.id,
+            key: ValueKey((item.id, context.auth.state.user?.id)),
+          ),
+        ),
       _InfoCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

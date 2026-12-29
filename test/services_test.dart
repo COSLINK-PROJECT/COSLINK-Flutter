@@ -157,6 +157,32 @@ void main() {
     expect((await repo.addPhoto(9, Uint8List(1))).id, 8);
     await repo.removePhoto(9, 8);
   });
+  test('收藏读写和分页都携带用户身份', () async {
+    final fake = FakeTransport((r) {
+      if (r.path == 'auth/login') return _authEnvelope();
+      expect(r.bearer, 'access-1');
+      if (r.path == 'services/favorites') {
+        expect(r.query, {'page': '2'});
+        return envelope({
+          'total': 21,
+          'items': [_cardJson()],
+        });
+      }
+      expect(r.path, 'services/8/favorite');
+      return envelope({'favorited': r.method == 'POST'});
+    });
+    final market = MarketRepository(await _signedIn(fake));
+    expect(await market.favorite(8), false);
+    expect(await market.favorite(8, setTo: true), true);
+    expect(await market.favorite(8, setTo: false), false);
+    expect((await market.favorites(2)).items.single.id, 1);
+    expect(fake.requests.skip(1).map((r) => r.method), [
+      'GET',
+      'POST',
+      'DELETE',
+      'GET',
+    ]);
+  });
   group('服务模型解析', () {
     test('Category 解析并兼容空 creator_type', () {
       final category = Category.fromJson(_categoryJson());
