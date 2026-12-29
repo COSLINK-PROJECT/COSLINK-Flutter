@@ -21,6 +21,7 @@ COSLINK 的 Flutter 移动端客户端（Android 优先），由原 Kotlin/Jetpa
 | 社区 | 游客匿名浏览「最新动态」，登录后「我的动态」（含 hidden/removed 状态）；发布文字+单图（本地压缩 JPEG）；详情：点赞/取消、评论、删除动态/评论（作者权限确认）、举报动态/评论（422/409 保留弹窗说明）、返回自动刷新 | `GET /community/posts`、`GET /community/posts/{id}`、`GET /community/posts/{id}/comments`、`GET /community/mine`、`POST/DELETE /community/posts/{id}`、`POST/DELETE /community/posts/{id}/like`、`POST /community/posts/{id}/comments`、`DELETE /community/comments/{id}`、`POST /community/reports` |
 
 商品市场与服务市场分开，商品和漫展均通过首页进入，不新增底栏。
+首页 → 漫展日历：按城市、时间浏览，查看地点、地图、主办方和官方链接。登录后可收藏、提交和编辑；我的 → 我的漫展可查看审核结果和收藏。用户提交通过审核后仍标为「用户提交」。需要后端迁移 `011_exhibitions.sql`。
 
 ## 技术架构
 

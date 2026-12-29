@@ -1120,14 +1120,14 @@ void main() {
       expect(find.textContaining('用户提交活动'), findsOneWidget);
       expect(find.textContaining('已通过平台审核'), findsOneWidget);
       expect(find.text('收藏活动 · 2 人收藏'), findsOneWidget);
-      expect(find.text('邮箱登录'), findsNothing);
+      expect(find.text('账号登录'), findsNothing);
 
       await tester.ensureVisible(
         find.byKey(const ValueKey('exhibition-favorite')),
       );
       await tester.tap(find.byKey(const ValueKey('exhibition-favorite')));
       await tester.pumpAndSettle();
-      expect(find.text('邮箱登录'), findsOneWidget);
+      expect(find.text('账号登录'), findsOneWidget);
       expect(
         backend.transport.requests.where(
           (r) => r.path == 'exhibitions/1/favorite',
@@ -1136,7 +1136,7 @@ void main() {
       );
 
       await tester.enterText(
-        find.byKey(const ValueKey('auth-email')),
+        find.byKey(const ValueKey('auth-account')),
         'tree@example.org',
       );
       await tester.enterText(
@@ -1160,7 +1160,7 @@ void main() {
       );
       expect(backend.favorites, contains(1));
       expect(find.text('已收藏 · 3 人收藏'), findsOneWidget);
-      expect(find.text('邮箱登录'), findsNothing);
+      expect(find.text('账号登录'), findsNothing);
     });
 
     testWidgets('官方活动带官方标识，已登录用户可收藏与取消收藏', (tester) async {
@@ -1332,7 +1332,7 @@ void main() {
       await tester.pumpWidget(_host(guest, const MyExhibitionsScreen()));
       await tester.pumpAndSettle();
       expect(find.text('登录后管理我的漫展'), findsOneWidget);
-      expect(find.text('邮箱登录'), findsOneWidget);
+      expect(find.text('账号登录'), findsOneWidget);
       expect(guestBackend.transport.requests, isEmpty);
     });
 

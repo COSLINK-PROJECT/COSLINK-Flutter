@@ -203,19 +203,6 @@ class ExhibitionCoverVisual extends StatelessWidget {
                   ),
                 ),
               ),
-            Positioned(
-              right: 16,
-              bottom: 14,
-              child: Text(
-                'COSLINK · 漫展',
-                style: TextStyle(
-                  color: Colors.white.withAlpha(cover == null ? 150 : 220),
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.1,
-                ),
-              ),
-            ),
             if (cover == null && scheme.brightness == Brightness.dark)
               const Positioned.fill(
                 child: ColoredBox(color: Color(0x22000000)),
