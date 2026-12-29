@@ -13,9 +13,16 @@ import 'message_repository.dart';
 /// 全屏聊天页：拉取最新一页（升序）与更早历史、发送消息、标记已读。
 /// 无 WebSocket：前台每 6 秒短轮询最新一页并合并，也可手动刷新。
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, required this.conversationId});
+  const ChatScreen({
+    super.key,
+    required this.conversationId,
+    this.initialDraft,
+  });
 
   final int conversationId;
+
+  /// 进入聊天时预填的草稿（如联系卖家）；只初始化一次、不自动发送，用户可修改或清空。
+  final String? initialDraft;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -51,6 +58,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   bool? _lastSignedIn;
   int? _lastUserId;
+  bool _initialDraftApplied = false;
 
   @override
   void initState() {
@@ -89,6 +97,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _draft = '';
     _draftController.clear();
     if (signedIn && !state.restoring && userId != null) {
+      // 首次进入已登录态时预填一次草稿；退出重登或轮询不再覆盖用户输入。
+      final initial = _initialDraftOf(widget.initialDraft);
+      if (!_initialDraftApplied && initial.isNotEmpty) {
+        _initialDraftApplied = true;
+        _draft = initial;
+        _draftController.value = TextEditingValue(
+          text: initial,
+          selection: TextSelection.collapsed(offset: initial.length),
+        );
+      }
       _startFirstLoad();
     }
   }
@@ -621,6 +639,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       const SafeArea(top: false, child: SizedBox.shrink()),
     ];
   }
+}
+
+/// 裁剪预填草稿到正文上限（按 Unicode 码点），空白草稿视为无草稿。
+String _initialDraftOf(String? input) {
+  final text = input?.trim() ?? '';
+  if (text.isEmpty) return '';
+  final runes = text.runes.toList(growable: false);
+  if (runes.length <= maxMessageLength) return text;
+  return String.fromCharCodes(runes.take(maxMessageLength));
 }
 
 class _MessageBubble extends StatelessWidget {

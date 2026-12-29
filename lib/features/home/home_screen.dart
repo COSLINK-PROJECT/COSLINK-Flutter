@@ -7,6 +7,7 @@ import '../../core/api/api_client.dart';
 import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/state_views.dart';
 import '../exhibitions/exhibitions_screen.dart';
+import '../products/products_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onExploreServices});
@@ -60,6 +61,11 @@ class _HomeScreenState extends State<HomeScreen> {
     ).push(MaterialPageRoute<void>(builder: (_) => const ExhibitionsScreen()));
   }
 
+  Future<void> _openProducts() async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const ProductsScreen()));
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -77,7 +83,10 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             _BrandHeader(online: _health?.isHealthy ?? false),
             const SizedBox(height: 18),
-            _HeroCard(onExploreServices: widget.onExploreServices),
+            _HeroCard(
+              onExploreServices: widget.onExploreServices,
+              onExploreProducts: _openProducts,
+            ),
             const SizedBox(height: 12),
             _ExhibitionEntryCard(onTap: _openExhibitions),
             const SizedBox(height: 14),
@@ -344,14 +353,18 @@ class _BrandHeader extends StatelessWidget {
 }
 
 class _HeroCard extends StatelessWidget {
-  const _HeroCard({required this.onExploreServices});
+  const _HeroCard({
+    required this.onExploreServices,
+    required this.onExploreProducts,
+  });
 
   final VoidCallback onExploreServices;
+  final VoidCallback onExploreProducts;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 230,
+      constraints: const BoxConstraints(minHeight: 230),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
@@ -419,39 +432,78 @@ class _HeroCard extends StatelessWidget {
                     height: 1.4,
                   ),
                 ),
-                const Spacer(),
-                Material(
-                  color: const Color(0xFFE4F2E1),
-                  borderRadius: BorderRadius.circular(15),
-                  child: InkWell(
-                    onTap: onExploreServices,
-                    borderRadius: BorderRadius.circular(15),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 15,
-                        vertical: 10,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '逛逛服务市场',
-                            style: TextStyle(
-                              color: CoslinkColors.primaryDeep,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                            ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    Material(
+                      color: const Color(0xFFE4F2E1),
+                      borderRadius: BorderRadius.circular(15),
+                      child: InkWell(
+                        onTap: onExploreServices,
+                        borderRadius: BorderRadius.circular(15),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
                           ),
-                          SizedBox(width: 5),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            color: CoslinkColors.primaryDeep,
-                            size: 16,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '逛逛服务市场',
+                                style: TextStyle(
+                                  color: CoslinkColors.primaryDeep,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              SizedBox(width: 5),
+                              Icon(
+                                Icons.arrow_forward_rounded,
+                                color: CoslinkColors.primaryDeep,
+                                size: 16,
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
+                    Material(
+                      color: Colors.white.withAlpha(30),
+                      borderRadius: BorderRadius.circular(15),
+                      child: InkWell(
+                        onTap: onExploreProducts,
+                        borderRadius: BorderRadius.circular(15),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '逛逛商品市场',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              SizedBox(width: 5),
+                              Icon(
+                                Icons.arrow_forward_rounded,
+                                color: Colors.white,
+                                size: 16,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -584,7 +636,7 @@ class _CapabilityRow extends StatelessWidget {
           child: _CapabilityCard(
             icon: Icons.cloud_done_rounded,
             title: '真实接口',
-            caption: '服务 · 预约 · 社区',
+            caption: '服务 · 商品 · 社区',
             color: Theme.of(context).colorScheme.primary,
           ),
         ),

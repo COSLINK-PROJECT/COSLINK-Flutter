@@ -12,6 +12,8 @@ import '../auth/auth_form.dart';
 import '../bookings/bookings_screen.dart';
 import '../creators/creator_screen.dart';
 import '../exhibitions/my_exhibitions_screen.dart';
+import '../products/favorite_products_screen.dart';
+import '../products/my_products_screen.dart';
 import '../settings/settings_screen.dart';
 import 'edit_profile_screen.dart';
 
@@ -105,6 +107,16 @@ class ProfileScreen extends StatelessWidget {
               icon: Icons.confirmation_number_outlined,
               label: '我的漫展',
               onTap: () => _open(context, const MyExhibitionsScreen()),
+            ),
+            _MenuItem(
+              icon: Icons.inventory_2_outlined,
+              label: '我的商品',
+              onTap: () => _open(context, const MyProductsScreen()),
+            ),
+            _MenuItem(
+              icon: Icons.favorite_border_rounded,
+              label: '我的收藏',
+              onTap: () => _open(context, const FavoriteProductsScreen()),
             ),
             _MenuItem(
               icon: Icons.settings_outlined,

@@ -72,6 +72,11 @@ String notificationKindLabel(String kind) {
       return '系统';
     case 'report_result':
       return '举报处理';
+    case 'product_approved':
+    case 'product_rejected':
+      return '商品审核';
+    case 'product_offline':
+      return '商品下架';
     default:
       return '通知';
   }
