@@ -23,6 +23,12 @@ int asInt(Object? value, {int fallback = 0}) {
   return int.tryParse(value?.toString() ?? '') ?? fallback;
 }
 
+double? asNullableDouble(Object? value) {
+  if (value == null) return null;
+  if (value is num) return value.toDouble();
+  return double.tryParse(value.toString());
+}
+
 int? asNullableInt(Object? value) {
   if (value == null) return null;
   if (value is int) return value;

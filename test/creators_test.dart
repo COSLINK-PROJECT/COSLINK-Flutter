@@ -108,6 +108,17 @@ void main() {
 
       final unknown = Creator.fromJson(_creatorJson(type: 'unknown_role'));
       expect(unknown.role, '创作者');
+
+      final rated = Creator.fromJson({
+        ..._creatorJson(),
+        'rating_average': 4.8,
+        'review_count': 12,
+      });
+      expect(rated.ratingAverage, 4.8);
+      expect(rated.reviewCount, 12);
+      final unrated = Creator.fromJson(_creatorJson());
+      expect(unrated.ratingAverage, isNull);
+      expect(unrated.reviewCount, 0);
     });
   });
 

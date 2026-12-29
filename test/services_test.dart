@@ -183,6 +183,61 @@ void main() {
       'GET',
     ]);
   });
+  test('服务评分、评价分页与评价接口解析', () async {
+    final card = ServiceCardItem.fromJson({
+      ..._cardJson(),
+      'rating_average': 4.5,
+      'review_count': 2,
+    });
+    expect(card.ratingAverage, 4.5);
+    expect(card.reviewCount, 2);
+    final detail = ServiceDetail.fromJson({
+      ..._detailJson(),
+      'rating_average': null,
+      'review_count': 0,
+    });
+    expect(detail.ratingAverage, isNull);
+    expect(detail.reviewCount, 0);
+
+    final fake = FakeTransport((request) {
+      if (request.path == 'auth/login') return _authEnvelope();
+      expect(request.bearer, 'access-1');
+      expect(request.method, 'GET');
+      expect(request.path, 'services/9/reviews');
+      expect(request.query, {'page': '2'});
+      return envelope({
+        'total': 21,
+        'average': 4.6,
+        'count': 21,
+        'distribution': {'5': 15, '4': 4, '2': 2},
+        'items': [
+          {
+            'id': 3,
+            'rating': 5,
+            'content': '很满意',
+            'package_name': '基础套餐',
+            'author': {'id': 8, 'nickname': '小树'},
+            'is_mine': true,
+            'created_at': '2026-12-03T00:00:00Z',
+          },
+        ],
+      });
+    });
+    final page = await MarketRepository(await _signedIn(fake))
+        .serviceReviews(9, page: 2);
+    expect(page.total, 21);
+    expect(page.count, 21);
+    expect(page.average, 4.6);
+    expect(page.distribution[5], 15);
+    expect(page.distribution[4], 4);
+    expect(page.distribution[2], 2);
+    expect(page.items.single.rating, 5);
+    expect(page.items.single.content, '很满意');
+    expect(page.items.single.packageName, '基础套餐');
+    expect(page.items.single.authorNickname, '小树');
+    expect(page.items.single.isMine, isTrue);
+  });
+
   group('服务模型解析', () {
     test('Category 解析并兼容空 creator_type', () {
       final category = Category.fromJson(_categoryJson());

@@ -24,6 +24,8 @@ class Creator {
     required this.bio,
     required this.title,
     required this.priceFen,
+    this.ratingAverage,
+    this.reviewCount = 0,
   });
 
   final int id;
@@ -33,6 +35,8 @@ class Creator {
   final String bio;
   final String title;
   final int? priceFen;
+  final double? ratingAverage;
+  final int reviewCount;
 
   String get role => creatorIdentities[type] ?? '创作者';
 
@@ -49,6 +53,8 @@ class Creator {
       bio: asString(json['introduction']),
       title: asString(json['service_title']),
       priceFen: asNullableInt(json['price_fen']),
+      ratingAverage: asNullableDouble(json['rating_average']),
+      reviewCount: asInt(json['review_count']),
     );
   }
 }

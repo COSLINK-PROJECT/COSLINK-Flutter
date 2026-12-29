@@ -92,6 +92,8 @@ class ServiceCardItem {
     this.area = '',
     required this.serviceMode,
     required this.priceFen,
+    this.ratingAverage,
+    this.reviewCount = 0,
     required this.hasCover,
     required this.createdAt,
   });
@@ -109,6 +111,8 @@ class ServiceCardItem {
   final String serviceMode;
   final int priceFen;
   final bool hasCover;
+  final double? ratingAverage;
+  final int reviewCount;
   final String createdAt;
 
   String get quote => '¥${yuan(priceFen)} 起';
@@ -128,6 +132,8 @@ class ServiceCardItem {
       serviceMode: asString(json['service_mode']),
       priceFen: asInt(json['price_fen']),
       hasCover: asBool(json['has_cover']),
+      ratingAverage: asNullableDouble(json['rating_average']),
+      reviewCount: asInt(json['review_count']),
       createdAt: asString(json['created_at']),
     );
   }
@@ -160,6 +166,8 @@ class ServiceDetail {
     required this.serviceMode,
     required this.cover,
     required this.packages,
+    this.ratingAverage,
+    this.reviewCount = 0,
     required this.createdAt,
   });
 
@@ -180,6 +188,8 @@ class ServiceDetail {
   /// data:image/jpeg;base64,... 或 null。
   final String? cover;
   final List<ServicePackage> packages;
+  final double? ratingAverage;
+  final int reviewCount;
   final String createdAt;
 
   String get quote {
@@ -208,7 +218,79 @@ class ServiceDetail {
       packages: asJsonList(json['packages'])
           .map(ServicePackage.fromJson)
           .toList(growable: false),
+      ratingAverage: asNullableDouble(json['rating_average']),
+      reviewCount: asInt(json['review_count']),
       createdAt: asString(json['created_at']),
+    );
+  }
+}
+
+class ServiceReview {
+  const ServiceReview({
+    required this.id,
+    required this.rating,
+    required this.content,
+    required this.packageName,
+    required this.authorId,
+    required this.authorNickname,
+    required this.isMine,
+    required this.createdAt,
+  });
+
+  final int id;
+  final int rating;
+  final String content;
+  final String packageName;
+  final int authorId;
+  final String authorNickname;
+  final bool isMine;
+  final String createdAt;
+
+  factory ServiceReview.fromJson(Map<String, dynamic> json) {
+    final author = asJsonMap(json['author']);
+    return ServiceReview(
+      id: asInt(json['id']),
+      rating: asInt(json['rating']),
+      content: asString(json['content']),
+      packageName: asString(json['package_name']),
+      authorId: asInt(author['id']),
+      authorNickname: asString(author['nickname']),
+      isMine: asBool(json['is_mine']),
+      createdAt: asString(json['created_at']),
+    );
+  }
+}
+
+class ServiceReviewPage {
+  const ServiceReviewPage({
+    required this.total,
+    required this.count,
+    required this.average,
+    required this.distribution,
+    required this.items,
+  });
+
+  final int total;
+  final int count;
+  final double? average;
+  final Map<int, int> distribution;
+  final List<ServiceReview> items;
+
+  factory ServiceReviewPage.fromJson(Map<String, dynamic> json) {
+    final raw = asJsonMap(json['distribution']);
+    final distribution = <int, int>{};
+    for (final entry in raw.entries) {
+      final key = int.tryParse(entry.key);
+      if (key != null) distribution[key] = asInt(entry.value);
+    }
+    return ServiceReviewPage(
+      total: asInt(json['total']),
+      count: asInt(json['count']),
+      average: asNullableDouble(json['average']),
+      distribution: distribution,
+      items: asJsonList(json['items'])
+          .map(ServiceReview.fromJson)
+          .toList(growable: false),
     );
   }
 }

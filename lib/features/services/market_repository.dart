@@ -81,6 +81,14 @@ class MarketRepository {
     );
   }
 
+  Future<ServiceReviewPage> serviceReviews(int id, {int page = 1}) async {
+    final data = await _auth.optional(
+      'services/$id/reviews',
+      query: {'page': '$page'},
+    );
+    return ServiceReviewPage.fromJson(data);
+  }
+
   Future<ServiceDetail> serviceDetail(int id) async {
     final envelope = await _auth.transport.request('GET', 'services/$id');
     return ServiceDetail.fromJson(dataOf(envelope));

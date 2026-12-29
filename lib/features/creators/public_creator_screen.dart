@@ -6,6 +6,7 @@ import '../../core/state/app_scope.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/json_utils.dart';
 import '../../shared/widgets/detail_scaffold.dart';
+import '../services/rating.dart';
 import '../services/service_detail_screen.dart';
 
 /// 公开创作者主页：深绿 Hero、服务卡、关于我与 TA 的服务，对齐 Android `PublicCreatorScreen`。
@@ -149,6 +150,21 @@ class _PublicCreatorScreenState extends State<PublicCreatorScreen> {
                   fontSize: 13.5,
                   height: 1.4,
                 ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  RatingStars(rating: creator.ratingAverage, size: 16),
+                  const SizedBox(width: 6),
+                  Text(
+                    ratingText(creator.ratingAverage, creator.reviewCount),
+                    style: const TextStyle(
+                      color: Color(0xFFD7E7DB),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

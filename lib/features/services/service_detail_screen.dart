@@ -11,6 +11,8 @@ import '../bookings/booking_create_screen.dart';
 import '../creators/public_creator_screen.dart';
 import 'favorites.dart';
 import 'market_repository.dart';
+import 'rating.dart';
+import 'service_reviews_screen.dart';
 
 class ServiceDetailScreen extends StatefulWidget {
   const ServiceDetailScreen({super.key, required this.serviceId});
@@ -23,6 +25,8 @@ class ServiceDetailScreen extends StatefulWidget {
 
 class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
   ServiceDetail? _item;
+  ServiceReviewPage? _reviews;
+  String? _reviewError;
   String? _error;
   int _generation = 0;
   bool _started = false;
@@ -58,6 +62,20 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
       if (!mounted || generation != _generation) return;
       setState(() {
         _item = item;
+        _reviews = null;
+        _reviewError = null;
+      });
+      ServiceReviewPage? reviews;
+      String? reviewError;
+      try {
+        reviews = await repo.serviceReviews(widget.serviceId);
+      } catch (error) {
+        reviewError = failureMessage(error);
+      }
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _reviews = reviews;
+        _reviewError = reviewError;
       });
     } catch (error) {
       if (!mounted || generation != _generation) return;
@@ -100,6 +118,99 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
           )
         else
           ..._buildContent(context, scheme, item),
+      ],
+    );
+  }
+
+  Widget _buildReviews(ColorScheme scheme, ServiceDetail item) {
+    if (_reviewError != null) {
+      return _InfoCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '评价暂时无法加载：$_reviewError',
+              style: TextStyle(color: scheme.error, fontSize: 13, height: 1.5),
+            ),
+            const SizedBox(height: 6),
+            TextButton(onPressed: _load, child: const Text('重试')),
+          ],
+        ),
+      );
+    }
+    final data = _reviews;
+    if (data == null) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: LinearProgressIndicator(),
+      );
+    }
+    if (data.count == 0 || data.items.isEmpty) {
+      return _InfoCard(
+        child: Text(
+          '暂无评价。完成服务后，客户可以在预约详情里留下评价。',
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 13,
+            height: 1.55,
+          ),
+        ),
+      );
+    }
+    final leading = data.items.take(2).toList(growable: false);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _InfoCard(
+          child: Row(
+            children: [
+              Text(
+                data.average?.toStringAsFixed(1) ?? '—',
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w900,
+                  height: 1,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    RatingStars(rating: data.average, size: 18),
+                    const SizedBox(height: 5),
+                    Text(
+                      '共 ${data.count} 条评价',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (final review in leading) ...[
+          ServiceReviewTile(review: review),
+          const SizedBox(height: 10),
+        ],
+        if (data.count > leading.length)
+          OutlinedButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ServiceReviewsScreen(
+                  serviceId: item.id,
+                  serviceTitle: item.title,
+                ),
+              ),
+            ),
+            child: Text('查看全部 ${data.count} 条评价'),
+          ),
       ],
     );
   }
@@ -232,7 +343,11 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
         _PackageCard(pkg: pkg),
         const SizedBox(height: 10),
       ],
-      const SizedBox(height: 8),
+      const SizedBox(height: 18),
+      Text('服务评价', style: _sectionTitleStyle(scheme)),
+      const SizedBox(height: 10),
+      _buildReviews(scheme, item),
+      const SizedBox(height: 18),
       _InfoCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -255,6 +370,21 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
                 fontSize: 13,
                 height: 1.5,
               ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                RatingStars(rating: item.ratingAverage, size: 15),
+                const SizedBox(width: 6),
+                Text(
+                  ratingText(item.ratingAverage, item.reviewCount),
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             FilledButton.tonal(

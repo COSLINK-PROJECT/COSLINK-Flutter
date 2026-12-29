@@ -8,6 +8,7 @@ import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/state_views.dart';
 import 'favorites.dart';
 import 'market_repository.dart';
+import 'rating.dart';
 import '../creators/creator_search_screen.dart';
 import 'service_detail_screen.dart';
 
@@ -514,6 +515,23 @@ class _ServiceCard extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
+              if (item.reviewCount > 0) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    RatingStars(rating: item.ratingAverage, size: 14),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${item.ratingAverage?.toStringAsFixed(1) ?? '—'} 分 · ${item.reviewCount} 条评价',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 10),
               Text(
                 item.description.trim().isEmpty
