@@ -267,9 +267,10 @@ class AuthRepository {
     String path, {
     Map<String, String> fields = const {},
     MultipartFile? file,
+    List<MultipartFile> files = const [],
     Map<String, String> headers = const {},
   }) async {
-    final form = MultipartForm(fields: fields, file: file);
+    final form = MultipartForm(fields: fields, file: file, files: files);
     final envelope = await _withAccess(
       (access) =>
           transport.upload(path, form, bearer: access, headers: headers),

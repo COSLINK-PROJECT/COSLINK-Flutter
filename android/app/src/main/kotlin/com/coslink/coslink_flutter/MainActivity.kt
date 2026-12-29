@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.provider.OpenableColumns
 import android.net.Uri
 import android.os.Bundle
 import android.security.keystore.KeyGenParameterSpec
@@ -14,6 +16,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -21,15 +25,17 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Flutter 宿主：提供 Keystore 加密会话存储、系统相册选图（本地压缩为 JPEG）
+ * Flutter 宿主：提供 Keystore 加密会话存储、系统相册选图（本地压缩为 JPEG）、视频选择
  * 与外观偏好的 MethodChannel（`coslink/native`）。
  */
 class MainActivity : FlutterActivity() {
     private var pendingPick: MethodChannel.Result? = null
+    private var pendingVideoPick: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingPick = null
+        pendingVideoPick = null
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -37,6 +43,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "pickImage" -> pickImage(result)
+                "pickVideo" -> pickVideo(result)
                 "readSession" -> result.success(readSession(call.argument<String>("origin").orEmpty()))
                 "writeSession" -> result.success(
                     writeSession(
@@ -160,6 +167,94 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // ---------- 选择视频：仅复制到 cacheDir，内容与大小由仓库校验 ----------
+
+    private fun pickVideo(result: MethodChannel.Result) {
+        if (pendingVideoPick != null) {
+            result.error("E_BUSY", "正在选择视频，请稍候", null)
+            return
+        }
+        pendingVideoPick = result
+        try {
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "video/*"
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent.createChooser(intent, "选择视频"), REQUEST_PICK_VIDEO)
+        } catch (_: Exception) {
+            pendingVideoPick = null
+            result.error("E_PICK_VIDEO", "设备没有可用的视频选择器", null)
+        }
+    }
+
+    private fun copyVideo(uri: Uri): Map<String, Any?> {
+        val resolver = contentResolver
+        val mime = resolver.getType(uri).orEmpty()
+        var displayName = ""
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) displayName = cursor.getString(index).orEmpty()
+            }
+        }
+        val ext = when (mime) {
+            "video/mp4" -> "mp4"
+            "video/quicktime" -> "mov"
+            "video/webm" -> "webm"
+            else -> displayName.substringAfterLast('.', "").lowercase().ifEmpty { "mp4" }
+        }
+        if (displayName.isBlank()) displayName = "video.$ext"
+        val file = File(cacheDir, "picked_video_${System.currentTimeMillis()}.$ext")
+        var copied = 0
+        try {
+            resolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(file).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        copied += read
+                        if (copied > MAX_VIDEO_BYTES) {
+                            throw IllegalArgumentException("E_VIDEO_TOO_LARGE")
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                }
+            } ?: throw IllegalStateException("E_PICK_VIDEO")
+            if (copied == 0) throw IllegalStateException("E_PICK_VIDEO")
+        } catch (error: Exception) {
+            file.delete()
+            if (error is IllegalArgumentException) {
+                throw IllegalArgumentException("视频不能超过 20MB")
+            }
+            throw error
+        }
+        return mapOf<String, Any?>(
+            "path" to file.absolutePath,
+            "filename" to displayName,
+            "size_bytes" to copied,
+            "duration_seconds" to readDuration(file),
+        )
+    }
+
+    private fun readDuration(file: File): Int? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            val millis = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: return null
+            if (millis <= 0) null else ((millis + 500) / 1000).toInt()
+        } catch (_: Exception) {
+            null
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {
+                // 忽略释放失败。
+            }
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == REQUEST_PICK) {
@@ -177,6 +272,24 @@ class MainActivity : FlutterActivity() {
                     runOnUiThread { pending.success(bytes) }
                 } catch (_: Exception) {
                     runOnUiThread { pending.error("E_ENCODE", "无法读取照片，请换一张较小的图片", null) }
+                }
+            }.start()
+            return
+        }
+        if (requestCode == REQUEST_PICK_VIDEO) {
+            val pending = pendingVideoPick
+            pendingVideoPick = null
+            if (pending == null) return
+            val uri: Uri? = data?.data
+            if (resultCode != RESULT_OK || uri == null) {
+                pending.success(null)
+                return
+            }
+            Thread {
+                try {
+                    runOnUiThread { pending.success(copyVideo(uri)) }
+                } catch (error: Exception) {
+                    runOnUiThread { pending.error("E_PICK_VIDEO", error.message ?: "无法读取视频，请重试", null) }
                 }
             }.start()
             return
@@ -215,8 +328,11 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         val pending = pendingPick
         pendingPick = null
+        val pendingVideo = pendingVideoPick
+        pendingVideoPick = null
         try {
             pending?.success(null)
+            pendingVideo?.success(null)
         } catch (_: Exception) {
             // 页面销毁时忽略回调失败。
         }
@@ -227,5 +343,7 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL = "coslink/native"
         private const val KEY_ALIAS = "coslink.flutter.session.v1"
         private const val REQUEST_PICK = 0x0C05
+        private const val REQUEST_PICK_VIDEO = 0x0C06
+        private const val MAX_VIDEO_BYTES = 20 * 1024 * 1024
     }
 }

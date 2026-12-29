@@ -1,7 +1,7 @@
 name: coslink_flutter
 description: "COSLINK Flutter 客户端：液态玻璃五栏导航、账号、服务市场、预约、通知、私信与社区。"
 publish_to: 'none'
-version: 0.6.0+1
+version: 0.7.0+1
 
 environment:
   sdk: ^3.14.4
@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.14.0
+  video_player: ^2.9.5
 
 dev_dependencies:
   flutter_test:
@@ -20,3 +21,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/sample.jpg
+    - assets/sample_video.mp4

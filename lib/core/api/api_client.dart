@@ -85,12 +85,17 @@ class MultipartFile {
   final String contentType;
 }
 
-/// multipart/form-data 表单：普通字段按插入顺序输出，随后是可选的单个文件。
+/// multipart/form-data 表单：普通字段按插入顺序输出，随后依次输出旧 file 和 files。
 class MultipartForm {
-  const MultipartForm({this.fields = const {}, this.file});
+  const MultipartForm({
+    this.fields = const {},
+    this.file,
+    this.files = const [],
+  });
 
   final Map<String, String> fields;
   final MultipartFile? file;
+  final List<MultipartFile> files;
 
   ({Uint8List bytes, String contentType}) build() {
     final boundary =
@@ -110,12 +115,12 @@ class MultipartForm {
     }
 
     fields.forEach(writeField);
-    final upload = file;
-    if (upload != null) {
+    for (final upload in [?file, ...files]) {
+      final filename = upload.filename.replaceAll(RegExp(r'["\r\n]'), '_');
       writeText(
         '--$boundary\r\n'
         'Content-Disposition: form-data; name="${upload.field}"; '
-        'filename="${upload.filename}"\r\n'
+        'filename="$filename"\r\n'
         'Content-Type: ${upload.contentType}\r\n\r\n',
       );
       buffer.add(upload.bytes);

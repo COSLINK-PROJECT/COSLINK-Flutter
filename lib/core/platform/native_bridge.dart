@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 
 /// Android 宿主（MainActivity.kt 的 `coslink/native` 通道）返回的可读错误。
@@ -8,6 +10,35 @@ class NativeBridgeException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// 原生视频选择器返回的本地缓存副本；只携带元数据，由仓库读取字节上传。
+class PickedVideo {
+  const PickedVideo({
+    required this.path,
+    required this.filename,
+    required this.sizeBytes,
+    this.durationSeconds,
+  });
+  final String path, filename;
+  final int sizeBytes;
+  final int? durationSeconds;
+  factory PickedVideo.fromMap(Map<Object?, Object?> raw) {
+    final path = raw['path']?.toString().trim() ?? '';
+    final size = raw['size_bytes'];
+    final seconds = raw['duration_seconds'];
+    if (path.isEmpty || size is! int || size <= 0) {
+      throw const NativeBridgeException('无法读取视频，请重试');
+    }
+    return PickedVideo(
+      path: path,
+      filename:
+          raw['filename']?.toString() ?? path.split(RegExp(r'[/\\]')).last,
+      sizeBytes: size,
+      durationSeconds: seconds is num ? seconds.toInt() : null,
+    );
+  }
+  Future<Uint8List> readBytes() => File(path).readAsBytes();
 }
 
 /// Flutter 与 Android 原生能力的桥接：Keystore 会话加密存储、系统相册选图、
@@ -29,6 +60,24 @@ class NativeBridge {
       );
     } on MissingPluginException {
       throw const NativeBridgeException('设备没有可用的图片选择器');
+    }
+  }
+
+  /// 打开系统视频选择器并复制到应用缓存；取消返回 null，超限与读取失败抛出可读错误。
+  Future<PickedVideo?> pickVideo() async {
+    try {
+      final raw = await _channel.invokeMethod<Object?>('pickVideo');
+      if (raw == null) return null;
+      if (raw is Map) return PickedVideo.fromMap(raw);
+      throw const NativeBridgeException('无法读取视频，请重试');
+    } on PlatformException catch (error) {
+      throw NativeBridgeException(
+        (error.message == null || error.message!.isEmpty)
+            ? '无法读取视频，请重试'
+            : error.message!,
+      );
+    } on MissingPluginException {
+      throw const NativeBridgeException('设备没有可用的视频选择器');
     }
   }
 
@@ -80,7 +129,9 @@ class NativeBridge {
       return false;
     }
     try {
-      return await _channel.invokeMethod<bool>('openUrl', {'url': uri.toString()}) ??
+      return await _channel.invokeMethod<bool>('openUrl', {
+            'url': uri.toString(),
+          }) ??
           false;
     } on MissingPluginException {
       return false;

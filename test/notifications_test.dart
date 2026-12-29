@@ -53,7 +53,7 @@ void main() {
       expected.forEach((kind, label) {
         expect(notificationKindLabel(kind), label, reason: kind);
       });
-      expect(notificationKindLabel('community_comment'), '通知');
+      expect(notificationKindLabel('community_comment'), '社区评论');
       expect(notificationKindLabel('unknown_kind'), '通知');
       expect(notificationKindLabel(''), '通知');
     });
@@ -125,7 +125,7 @@ void main() {
         'created_at': '2026-12-29T11:00:00Z',
       });
       expect(item.id, 8);
-      expect(item.kindLabel, '通知');
+      expect(item.kindLabel, '社区评论');
       expect(item.title, '');
       expect(item.body, '');
       expect(item.read, isTrue);

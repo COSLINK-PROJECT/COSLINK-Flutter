@@ -31,6 +31,12 @@ String notificationKindLabel(String kind) {
       return '漫展下架';
     case 'exhibition_restored':
       return '漫展恢复';
+    case 'follow':
+      return '新增关注';
+    case 'community_like':
+      return '社区点赞';
+    case 'community_comment':
+      return '社区评论';
     default:
       return '通知';
   }
@@ -43,7 +49,11 @@ class NotificationItem {
     required this.kind,
     required this.title,
     required this.body,
-    required this.bookingId,
+    this.bookingId,
+    this.category,
+    this.actorId,
+    this.targetType,
+    this.targetId,
     required this.read,
     required this.readAt,
     required this.createdAt,
@@ -54,6 +64,9 @@ class NotificationItem {
   final String title;
   final String body;
   final int? bookingId;
+  final String? category;
+  final int? actorId, targetId;
+  final String? targetType;
   final bool read;
   final String? readAt;
   final String createdAt;
@@ -67,6 +80,10 @@ class NotificationItem {
       title: asString(json['title']),
       body: asString(json['body']),
       bookingId: asPositiveIntOrNull(json['booking_id']),
+      category: asNullableString(json['category']),
+      actorId: asPositiveIntOrNull(json['actor_id']),
+      targetType: asNullableString(json['target_type']),
+      targetId: asPositiveIntOrNull(json['target_id']),
       read: asBool(json['read']),
       readAt: asNullableString(json['read_at']),
       createdAt: asString(json['created_at']),
@@ -80,6 +97,10 @@ class NotificationItem {
       title: title,
       body: body,
       bookingId: bookingId,
+      category: category,
+      actorId: actorId,
+      targetType: targetType,
+      targetId: targetId,
       read: read ?? this.read,
       readAt: readAt ?? this.readAt,
       createdAt: createdAt,
