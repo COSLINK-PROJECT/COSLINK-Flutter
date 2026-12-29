@@ -10,6 +10,9 @@ import '../../core/utils/json_utils.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../auth/auth_form.dart';
 import '../messages/chat_screen.dart';
+import '../reviews/review_models.dart';
+import '../reviews/review_repository.dart';
+import '../reviews/review_widgets.dart';
 import 'booking_models.dart';
 import 'booking_repository.dart';
 import 'booking_status_badge.dart';
@@ -38,6 +41,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   String _pendingReason = '';
   // 每个动作单独一个幂等键：重试（含 401 / 网络错误）复用，状态冲突时丢弃。
   final Map<String, String> _actionKeys = <String, String>{};
+  final TextEditingController _reviewController = TextEditingController();
+  int _reviewRating = 0;
+  bool _submittingReview = false;
+  String? _reviewError;
+  String? _reviewKey;
   int _generation = 0;
 
   bool _authObserved = false;
@@ -47,6 +55,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   @override
   void dispose() {
     _generation++;
+    _reviewController.dispose();
     super.dispose();
   }
 
@@ -76,6 +85,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       _pending = null;
       _pendingReason = '';
       _actionKeys.clear();
+      _reviewRating = 0;
+      _reviewController.clear();
+      _reviewError = null;
+      _submittingReview = false;
+      _reviewKey = null;
     }
   }
 
@@ -193,7 +207,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                 ),
                 actions: <Widget>[
                   TextButton(
-                    onPressed: _busy
+                    onPressed: _busy || _submittingReview
                         ? null
                         : () {
                             _pending = null;
@@ -257,6 +271,68 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     } else {
       _pending = null;
       _pendingReason = '';
+    }
+  }
+
+  Future<void> _submitReview() async {
+    if (_submittingReview || _busy) return;
+    final generation = ++_generation;
+    final content = _reviewController.text.trim();
+    if (_reviewRating < 1 || _reviewRating > 5) {
+      setState(() => _reviewError = '请先选择 1–5 星评分');
+      return;
+    }
+    if (content.isEmpty) {
+      setState(() => _reviewError = '请填写评价内容（1–500 字）');
+      return;
+    }
+    if (content.runes.length > 500) {
+      setState(() => _reviewError = '评价内容不能超过 500 字');
+      return;
+    }
+    final auth = context.auth;
+    if (!auth.state.signedIn || auth.state.restoring) {
+      setState(() => _reviewError = '登录状态已变化，请重新登录后再评价');
+      return;
+    }
+    // 幂等键：同内容重试（含网络错误 / 401 重放）复用；内容变化或状态冲突时换新键。
+    final key = _reviewKey ??= newIdempotencyKey();
+    setState(() {
+      _submittingReview = true;
+      _reviewError = null;
+      _notice = null;
+    });
+    try {
+      final updated = await ReviewRepository(auth.repository).submit(
+        widget.bookingId,
+        rating: _reviewRating,
+        content: content,
+        idempotencyKey: key,
+      );
+      if (!mounted || generation != _generation) return;
+      _reviewKey = null;
+      _reviewRating = 0;
+      _reviewController.clear();
+      setState(() {
+        _detail = updated;
+        _notice = '评价已提交，感谢你的反馈';
+        _reviewError = null;
+      });
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
+      final conflict =
+          error is ApiException && (error.status == 409 || error.status == 404);
+      setState(() {
+        _reviewError = failureMessage(error);
+        if (conflict) _reviewKey = null;
+      });
+      if (conflict) {
+        unawaited(_load());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _submittingReview = false);
+      }
     }
   }
 
@@ -348,11 +424,21 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     } else if (item == null) {
       children.add(const LinearProgressIndicator());
     } else {
-      children.addAll(_buildContent(context, scheme, item, actions, peerId));
+      children.addAll(
+        _buildContent(
+          context,
+          scheme,
+          item,
+          actions,
+          peerId,
+          isCustomer: isCustomer,
+          isCreator: isCreator,
+        ),
+      );
     }
 
     return PopScope(
-      canPop: !_busy && !_contacting,
+      canPop: !_busy && !_contacting && !_submittingReview,
       child: DetailScaffold(title: '预约详情', children: children),
     );
   }
@@ -362,8 +448,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     ColorScheme scheme,
     BookingDetail item,
     List<BookingAction> actions,
-    int? peerId,
-  ) {
+    int? peerId, {
+    required bool isCustomer,
+    required bool isCreator,
+  }) {
     final textTheme = Theme.of(context).textTheme;
     final children = <Widget>[];
 
@@ -572,6 +660,32 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       );
     }
 
+    final review = item.review;
+    if (review != null) {
+      children.add(const SizedBox(height: 12));
+      children.add(_buildReviewResult(context, scheme, review));
+    } else if (item.status == 'COMPLETED') {
+      if (isCustomer &&
+          item.reviewableByCustomer(context.auth.state.user?.id)) {
+        children.add(const SizedBox(height: 12));
+        children.add(_buildReviewForm(context, scheme));
+      } else if (isCreator) {
+        children.add(const SizedBox(height: 12));
+        children.add(
+          _SectionCard(
+            title: '服务评价',
+            children: <Widget>[
+              Text(
+                '服务已完成，等待客户评价。客户提交后会显示在这里，并同步到服务详情与你的公开主页。',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant, height: 1.55),
+              ),
+            ],
+          ),
+        );
+      }
+    }
+
     if (actions.isNotEmpty) {
       children.add(const SizedBox(height: 18));
       children.add(
@@ -589,14 +703,14 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             for (var i = 0; i < actions.length; i++)
               if (i == 0)
                 FilledButton(
-                  onPressed: _busy
+                  onPressed: _busy || _submittingReview
                       ? null
                       : () => unawaited(_promptAction(actions[i])),
                   child: Text(actions[i].label),
                 )
               else
                 OutlinedButton(
-                  onPressed: _busy
+                  onPressed: _busy || _submittingReview
                       ? null
                       : () => unawaited(_promptAction(actions[i])),
                   child: Text(actions[i].label),
@@ -632,6 +746,166 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       ),
     );
     return children;
+  }
+
+  Widget _buildReviewResult(
+    BuildContext context,
+    ColorScheme scheme,
+    BookingReview review,
+  ) {
+    final textTheme = Theme.of(context).textTheme;
+    final reason = review.hiddenReason?.trim() ?? '';
+    return _SectionCard(
+      title: '服务评价',
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            RatingStars(rating: review.rating.toDouble(), size: 20),
+            const SizedBox(width: 8),
+            Text(
+              '${review.rating} 星',
+              style: textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const Spacer(),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: review.hidden
+                    ? scheme.errorContainer.withAlpha(120)
+                    : scheme.secondaryContainer,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                review.hidden ? '已被平台隐藏' : '已公开展示',
+                style: TextStyle(
+                  color: review.hidden
+                      ? scheme.error
+                      : scheme.onSecondaryContainer,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(
+          review.content,
+          style: textTheme.bodyMedium?.copyWith(height: 1.6),
+        ),
+        if (review.hidden) ...<Widget>[
+          const SizedBox(height: 8),
+          Text(
+            reason.isEmpty ? '该评价已被平台隐藏，不再公开展示，也不计入服务评分。' : '隐藏原因：$reason',
+            style: textTheme.bodySmall?.copyWith(
+              color: scheme.error,
+              height: 1.5,
+            ),
+          ),
+        ] else ...<Widget>[
+          const SizedBox(height: 8),
+          Text(
+            '评价已展示在服务详情，并计入创作者评分。',
+            style: textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              height: 1.5,
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
+        Text(
+          '评价时间：${formatDateTime(review.createdAt)}',
+          style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildReviewForm(BuildContext context, ColorScheme scheme) {
+    final textTheme = Theme.of(context).textTheme;
+    final content = _reviewController.text.trim();
+    final canSubmit =
+        !_submittingReview &&
+        !_busy &&
+        !_contacting &&
+        _reviewRating >= 1 &&
+        _reviewRating <= 5 &&
+        content.isNotEmpty;
+    return _SectionCard(
+      title: '评价服务',
+      children: <Widget>[
+        Text(
+          '服务已完成，给这次体验打个分吧。评价提交后将展示在服务详情，并计入创作者评分，且不可修改或删除。',
+          style: textTheme.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+            height: 1.55,
+          ),
+        ),
+        const SizedBox(height: 14),
+        RatingInput(
+          value: _reviewRating,
+          enabled: !_submittingReview,
+          onChanged: (value) {
+            if (_submittingReview) return;
+            setState(() {
+              _reviewRating = value;
+              _reviewError = null;
+              _reviewKey = null;
+            });
+          },
+        ),
+        const SizedBox(height: 14),
+        AppTextField(
+          label: '评价内容（1–500 字）',
+          controller: _reviewController,
+          enabled: !_submittingReview,
+          maxLines: 4,
+          hintText: '聊聊服务态度、专业度与沟通体验…',
+          onChanged: (_) {
+            if (_submittingReview) return;
+            setState(() {
+              _reviewError = null;
+              _reviewKey = null;
+            });
+          },
+        ),
+        Text('${content.runes.length} / 500', textAlign: TextAlign.end),
+        if (_reviewError != null) ...<Widget>[
+          const SizedBox(height: 8),
+          Text(
+            _reviewError!,
+            style: TextStyle(color: scheme.error, height: 1.5),
+          ),
+        ],
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: canSubmit ? () => unawaited(_submitReview()) : null,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
+            child: _submittingReview
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('提交评价'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '请完成评分并填写 1–500 字评价内容；提交后不可修改，如被平台隐藏会在此处告知原因。',
+          style: textTheme.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+            height: 1.5,
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -716,7 +990,9 @@ class _TimelineEntry extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final operator = log.operator.trim();
-    final transition = log.oldStatus != null
+    final transition = log.action == 'review'
+        ? '已评价'
+        : log.oldStatus != null
         ? '${bookingStatusLabel(log.oldStatus!)} → ${bookingStatusLabel(log.newStatus)}'
         : bookingStatusLabel(log.newStatus);
     return Column(
@@ -751,7 +1027,7 @@ class _TimelineEntry extends StatelessWidget {
           transition,
           style: textTheme.bodySmall?.copyWith(color: scheme.primary),
         ),
-        if (log.remark.trim().isNotEmpty) ...<Widget>[
+        if (log.action != 'review' && log.remark.trim().isNotEmpty) ...<Widget>[
           const SizedBox(height: 3),
           Text(
             '备注：${log.remark}',

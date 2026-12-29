@@ -3,6 +3,7 @@ import 'dart:math';
 import '../../core/models/creator_models.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/json_utils.dart';
+import '../reviews/review_models.dart';
 
 /// 预约状态键与中文文案，顺序与 Android 端保持逐字一致。
 const bookingStatuses = <String, String>{
@@ -35,6 +36,8 @@ String bookingActionLabel(String action) {
       return '发起争议';
     case 'resolve':
       return '平台裁决';
+    case 'review':
+      return '评价服务';
     default:
       return action;
   }
@@ -365,6 +368,8 @@ class BookingDetail {
     this.disputedAt,
     this.createdAt = '',
     this.updatedAt = '',
+    this.review,
+    this.canReview = false,
     this.logs = const <BookingLog>[],
   });
 
@@ -395,10 +400,24 @@ class BookingDetail {
   final String? disputedAt;
   final String createdAt;
   final String updatedAt;
+
+  /// 客户对本次预约的评价（参与双方可见，含隐藏状态与原因）；未评价为 null。
+  final BookingReview? review;
+
+  /// 服务端给出的「可评价」状态：仅 `COMPLETED` 且尚未评价时为 true（是否为客户需结合身份判断）。
+  final bool canReview;
   final List<BookingLog> logs;
 
   String get statusLabel => bookingStatusLabel(status);
   String get quote => '¥${yuan(priceFen)}';
+
+  /// 当前预约是否开放评价入口（客户身份 + 已完成 + 未评价）。
+  bool reviewableByCustomer(int? userId) =>
+      userId != null &&
+      userId == customer.id &&
+      status == 'COMPLETED' &&
+      review == null &&
+      canReview;
 
   factory BookingDetail.fromJson(Map<String, dynamic> json) {
     return BookingDetail(
@@ -429,6 +448,10 @@ class BookingDetail {
       disputedAt: asNullableString(json['disputed_at']),
       createdAt: asString(json['created_at']),
       updatedAt: asString(json['updated_at']),
+      review: json['review'] == null
+          ? null
+          : BookingReview.fromJson(asJsonMap(json['review'])),
+      canReview: asBool(json['can_review']),
       logs: asJsonList(json['logs'])
           .map(BookingLog.fromJson)
           .toList(growable: false),

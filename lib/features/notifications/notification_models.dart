@@ -19,6 +19,10 @@ String notificationKindLabel(String kind) {
       return '争议提醒';
     case 'booking_resolved':
       return '平台处理';
+    case 'booking_reviewed':
+      return '收到评价';
+    case 'review_moderation':
+      return '评价处理';
     case 'service_approved':
       return '服务审核';
     case 'exhibition_review':
