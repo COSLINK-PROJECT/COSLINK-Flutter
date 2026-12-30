@@ -1,12 +1,19 @@
 import 'dart:typed_data';
 
 import 'package:coslink_flutter/core/api/api_client.dart';
+import 'package:coslink_flutter/core/auth/auth_controller.dart';
 import 'package:coslink_flutter/core/auth/auth_repository.dart';
 import 'package:coslink_flutter/core/auth/session_store.dart';
 import 'package:coslink_flutter/core/models/service_models.dart';
+import 'package:coslink_flutter/core/state/app_scope.dart';
+import 'package:coslink_flutter/core/state/theme_controller.dart';
+import 'package:coslink_flutter/core/theme/coslink_theme.dart';
 import 'package:coslink_flutter/features/services/market_repository.dart';
 import 'package:coslink_flutter/features/services/service_owner_repository.dart';
+import 'package:coslink_flutter/features/services/services_screen.dart';
+import 'package:coslink_flutter/shared/widgets/editorial.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_transport.dart';
 
@@ -655,6 +662,167 @@ void main() {
         expect(error, isA<TransportException>());
         expect(failureMessage(error), '无法连接服务器，请检查网络');
       }
+    });
+  });
+
+  group('ServicesScreen 精简布局与筛选弹窗', () {
+    Future<FakeTransport> mountServices(
+      WidgetTester tester, {
+      bool signedIn = false,
+    }) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(411, 891);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final fake = FakeTransport((request) async {
+        if (request.path == 'users/profile') return envelope(_userJson());
+        if (request.path == 'services/categories') {
+          return envelope({
+            'items': [
+              _categoryJson(id: 1, code: 'wig', name: '假发'),
+              _categoryJson(id: 2, code: 'makeup', name: '妆造'),
+              _categoryJson(id: 3, code: 'photography', name: '摄影'),
+              _categoryJson(id: 4, code: 'costume', name: '服装'),
+              _categoryJson(id: 5, code: 'props', name: '道具'),
+              _categoryJson(id: 6, code: 'other', name: '其他'),
+            ],
+          });
+        }
+        if (request.path == 'services') {
+          return envelope({
+            'total': 1,
+            'items': [_cardJson(id: 101)],
+          });
+        }
+        if (request.path == 'exhibitions/cities') {
+          return envelope({
+            'items': [
+              {'code': 'hefei', 'name': '合肥', 'count': 1},
+              {'code': 'shanghai', 'name': '上海', 'count': 2},
+            ],
+          });
+        }
+        if (request.path == 'exhibitions') {
+          return envelope({
+            'total': 1,
+            'items': [
+              {
+                'id': 501,
+                'title': '合肥冬日动漫嘉年华',
+                'description': '同好聚会',
+                'city_code': 'hefei',
+                'city_name': '合肥',
+                'venue_name': '滨湖会展中心',
+                'address': '锦绣大道',
+                'start_at': '2027-01-10T09:00:00Z',
+                'end_at': '2027-01-11T17:00:00Z',
+                'organizer_name': 'COSLINK 官方',
+                'source_type': 'official',
+                'source_label': '平台官方',
+                'review_status': 'approved',
+                'status': 'published',
+                'state': 'approved',
+                'state_label': '已通过',
+                'is_public': true,
+                'favorite_count': 12,
+                'favorited': false,
+                'is_mine': false,
+                'can_edit': false,
+              },
+            ],
+          });
+        }
+        throw StateError('unexpected ${request.method} ${request.path}');
+      });
+      final store = MemorySessionStore();
+      if (signedIn) await store.write(const Tokens('access-1', 'refresh-1'));
+      final auth = AuthController(
+        repository: AuthRepository(transport: fake, store: store),
+      );
+      await auth.restore();
+      await tester.pumpWidget(
+        AppScope(
+          auth: auth,
+          theme: ThemeController(),
+          child: MaterialApp(
+            theme: CoslinkTheme.light(),
+            home: const Scaffold(body: ServicesScreen()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return fake;
+    }
+
+    testWidgets('顶部直接展示图标分类栏与像框卡片，不含冗余标语与城市输入框', (tester) async {
+      final fake = await mountServices(tester);
+      expect(find.text('创作服务市场'), findsNothing);
+      expect(find.text('城市（留空不限）'), findsNothing);
+      expect(find.text('全部'), findsOneWidget);
+      expect(find.text('摄影'), findsOneWidget);
+      expect(find.byKey(const Key('services-filter-button')), findsOneWidget);
+      expect(find.byType(GalleryFrame), findsOneWidget);
+      expect(find.byKey(const Key('service-card-101')), findsOneWidget);
+
+      await tester.tap(find.text('摄影'));
+      await tester.pumpAndSettle();
+      final last = fake.requests.lastWhere((r) => r.path == 'services');
+      expect(last.query?['category'], 'photography');
+    });
+
+    testWidgets('右上角筛选弹窗支持排序、价格区间与同城（来自我的资料）', (tester) async {
+      final fake = await mountServices(tester, signedIn: true);
+      await tester.tap(find.byKey(const Key('services-filter-button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('筛选与排序'), findsOneWidget);
+      expect(find.text('同城（合肥）'), findsOneWidget);
+
+      await tester.tap(find.text('价格从低到高'));
+      await tester.tap(find.text('同城（合肥）'));
+      await tester.enterText(
+        find.widgetWithText(TextField, '最低价（元）'),
+        '100',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, '最高价（元）'),
+        '500',
+      );
+      await tester.tap(find.text('应用筛选'));
+      await tester.pumpAndSettle();
+
+      final last = fake.requests.lastWhere((r) => r.path == 'services');
+      expect(last.query?['sort'], 'price_asc');
+      expect(last.query?['city'], '合肥');
+      expect(last.query?['min_price'], '10000');
+      expect(last.query?['max_price'], '50000');
+      expect(find.textContaining('同城 · 合肥'), findsOneWidget);
+    });
+
+    testWidgets('顶部分类栏集成漫展，可查看漫展像框卡片并通过右上角筛选时间与城市', (tester) async {
+      final fake = await mountServices(tester);
+      expect(find.text('漫展'), findsOneWidget);
+
+      await tester.tap(find.text('漫展'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('合肥冬日动漫嘉年华'), findsOneWidget);
+      expect(find.byKey(const Key('service-exhibition-card-501')), findsOneWidget);
+      expect(find.byKey(const Key('services-submit-exhibition')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('services-filter-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('筛选漫展'), findsOneWidget);
+
+      await tester.tap(find.text('进行中'));
+      await tester.tap(find.text('合肥 (1)'));
+      await tester.tap(find.text('应用筛选'));
+      await tester.pumpAndSettle();
+
+      final last = fake.requests.lastWhere((r) => r.path == 'exhibitions');
+      expect(last.query?['time'], 'ongoing');
+      expect(last.query?['city'], 'hefei');
+      expect(find.textContaining('合肥  ·  进行中'), findsOneWidget);
     });
   });
 }

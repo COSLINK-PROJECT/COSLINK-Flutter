@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/product_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
 import '../../shared/widgets/author_avatar.dart';
 import '../../shared/widgets/data_image.dart';
@@ -124,55 +125,98 @@ class _DetailState extends ProductState<ProductDetailScreen> {
       if (item.images.isEmpty)
         ProductCover(item.cover, height: 200)
       else
-        SizedBox(
-          height: 255,
-          child: Stack(
-            children: [
-              PageView.builder(
-                itemCount: item.images.length,
-                onPageChanged: (i) => setState(() => _index = i),
-                itemBuilder: (_, i) => RemoteOrDataImage(
-                  source: item.images[i].image,
-                  height: 255,
-                  fit: BoxFit.contain,
+        ClipRRect(
+          borderRadius: CoslinkRadius.mediaAll,
+          child: SizedBox(
+            height: 255,
+            child: Stack(
+              children: [
+                PageView.builder(
+                  itemCount: item.images.length,
+                  onPageChanged: (i) => setState(() => _index = i),
+                  itemBuilder: (_, i) => ColoredBox(
+                    color: scheme.surfaceContainerHighest,
+                    child: RemoteOrDataImage(
+                      source: item.images[i].image,
+                      height: 255,
+                      borderRadius: BorderRadius.zero,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
                 ),
-              ),
-              Positioned(
-                bottom: 10,
-                right: 10,
-                child: PillTag(
-                  label: '${_index + 1} / ${item.images.length}',
-                  background: Colors.black54,
-                  foreground: Colors.white,
+                Positioned(
+                  bottom: 10,
+                  right: 10,
+                  child: PillTag(
+                    label: '${_index + 1} / ${item.images.length}',
+                    background: Colors.black54,
+                    foreground: Colors.white,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      const SizedBox(height: 12),
-      BrandHeroCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(item.summary),
-            const SizedBox(height: 8),
-            Text(
-              item.title,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-            ),
-            Text(
-              formatPrice(item.priceFen),
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
-            ),
-            Text(
-              '发布于 ${formatDateTime(item.createdAt)}',
-              style: const TextStyle(fontSize: 12),
-            ),
-          ],
+      const SizedBox(height: CoslinkSpace.base),
+      Text(
+        item.summary,
+        style: TextStyle(
+          color: scheme.onSurfaceVariant,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          height: 1.4,
         ),
       ),
-      const SizedBox(height: 12),
-      if (item.isMine) ...[const Text('这是你发布的商品'), const SizedBox(height: 8)],
+      const SizedBox(height: CoslinkSpace.sm),
+      Text(
+        item.title,
+        style: TextStyle(
+          color: scheme.onSurface,
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+          height: 1.22,
+          letterSpacing: -0.4,
+        ),
+      ),
+      const SizedBox(height: CoslinkSpace.sm),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Text(
+            formatPrice(item.priceFen),
+            style: TextStyle(
+              color: scheme.onSurface,
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(width: CoslinkSpace.sm),
+          Expanded(
+            child: Text(
+              '发布于 ${formatDateTime(item.createdAt)}',
+              style: TextStyle(
+                color: scheme.onSurfaceVariant,
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: CoslinkSpace.base),
+      if (item.isMine) ...[
+        Text(
+          '这是你发布的商品',
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
       Wrap(
         spacing: 12,
         children: [
@@ -203,47 +247,77 @@ class _DetailState extends ProductState<ProductDetailScreen> {
         const SizedBox(height: 10),
         const AuthForm(),
       ],
-      const SizedBox(height: 12),
-      ProductPanel(
+      const SizedBox(height: CoslinkSpace.lg),
+      Divider(height: 1, color: scheme.outline),
+      const SizedBox(height: CoslinkSpace.base),
+      Row(
         children: [
-          Row(
-            children: [
-              if (avatar == null)
-                AuthorAvatar(name: seller.displayName)
-              else
-                PhotoPreview(
-                  avatar,
-                  width: 44,
-                  height: 44,
-                  borderRadius: BorderRadius.circular(22),
-                ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
+          if (avatar == null)
+            AuthorAvatar(name: seller.displayName, size: 40)
+          else
+            PhotoPreview(
+              avatar,
+              width: 40,
+              height: 40,
+              borderRadius: BorderRadius.circular(20),
+            ),
+          const SizedBox(width: CoslinkSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
                   '卖家 · ${seller.displayName}',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-            ],
+                if (seller.city.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    '常驻 ${seller.city}',
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
-          if (seller.city.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text('常驻 ${seller.city}'),
-          ],
-          if (seller.bio.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(seller.bio),
-          ],
         ],
       ),
-      const SizedBox(height: 12),
-      ProductPanel(
-        children: [
-          const Text('商品描述', style: TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Text(item.description, style: const TextStyle(height: 1.6)),
-        ],
+      if (seller.bio.isNotEmpty) ...[
+        const SizedBox(height: CoslinkSpace.sm),
+        Text(
+          seller.bio,
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 13,
+            height: 1.55,
+          ),
+        ),
+      ],
+      const SizedBox(height: CoslinkSpace.lg),
+      Divider(height: 1, color: scheme.outline),
+      const SizedBox(height: CoslinkSpace.base),
+      Text(
+        '商品描述',
+        style: TextStyle(
+          color: scheme.onSurface,
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.1,
+        ),
       ),
+      const SizedBox(height: CoslinkSpace.sm),
+      Text(
+        item.description,
+        style: TextStyle(color: scheme.onSurface, fontSize: 14, height: 1.65),
+      ),
+      const SizedBox(height: CoslinkSpace.base),
     ];
   }
 }

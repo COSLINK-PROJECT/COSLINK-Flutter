@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:coslink_flutter/core/auth/auth_controller.dart';
 import 'package:coslink_flutter/core/auth/auth_repository.dart';
 import 'package:coslink_flutter/core/auth/session_store.dart';
@@ -7,6 +9,7 @@ import 'package:coslink_flutter/core/theme/coslink_theme.dart';
 import 'package:coslink_flutter/features/community/community_screen.dart';
 import 'package:coslink_flutter/features/community/post_detail_screen.dart';
 import 'package:coslink_flutter/features/community/user_profile_screen.dart';
+import 'package:coslink_flutter/features/community/widgets/reaction_button.dart';
 import 'package:coslink_flutter/features/profile/profile_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,7 +20,9 @@ const _author = {'id': 3, 'nickname': '清晨'};
 const _me = {'id': 7, 'nickname': '来客', 'email': 'me@example.org'};
 
 class _Server {
-  bool favorite = false,
+  bool liked = false,
+      failLike = false,
+      favorite = false,
       following = false,
       blocked = false,
       mine = false,
@@ -26,7 +31,11 @@ class _Server {
   final comments = <Map<String, dynamic>>[
     {'id': 8, 'author': _author, 'body': '拍于何时？', 'can_delete': true},
   ];
-  late final transport = FakeTransport(handle);
+  Completer<void>? likeGate;
+  late final transport = FakeTransport((request) async {
+    if (request.path.endsWith('/like')) await likeGate?.future;
+    return handle(request);
+  });
   Map<String, dynamic> get post => {
     'id': 4,
     'title': '冬日',
@@ -101,6 +110,10 @@ class _Server {
           'removed_ids': [8, 11],
           'comment_count': 0,
         });
+      case 'community/posts/4/like':
+        if (failLike) throw apiFailure(409, '点赞失败，请重试');
+        liked = add;
+        return envelope({'liked': liked, 'like_count': liked ? 7 : 6});
       case 'community/posts/4/favorite':
         favorite = add;
         return envelope({
@@ -179,6 +192,124 @@ Future<void> _tap(WidgetTester t, String label) async {
 }
 
 void main() {
+  testWidgets('爱心和书签只在添加时短暂绘制特效，减少动态效果时跳过', (t) async {
+    for (final favorite in [false, true]) {
+      for (final reduced in [false, true]) {
+        var active = false;
+        await t.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: MediaQuery(
+                data: MediaQueryData(disableAnimations: reduced),
+                child: StatefulBuilder(
+                  builder: (context, update) => ReactionButton(
+                    favorite: favorite,
+                    signedIn: true,
+                    active: active,
+                    count: active ? 1 : 0,
+                    compact: true,
+                    onPressed: () => update(() => active = !active),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final button = find.byType(ReactionButton);
+        final effect = find.descendant(
+          of: button,
+          matching: find.byWidgetPredicate(
+            (w) => w is CustomPaint && w.foregroundPainter != null,
+          ),
+        );
+        expect(effect, findsNothing);
+        await t.tap(button);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 180));
+        expect(effect, reduced ? findsNothing : findsOneWidget);
+        await t.pumpAndSettle();
+        expect(effect, findsNothing);
+        expect(find.text('1'), findsOneWidget);
+        await t.tap(button);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 75));
+        expect(effect, findsNothing);
+        await t.pumpAndSettle();
+        expect(find.text('0'), findsOneWidget);
+      }
+    }
+  });
+  testWidgets('慢请求期间重复点赞只写一次，收藏不被阻塞或覆盖', (t) async {
+    final server = _Server()..likeGate = Completer<void>();
+    await _pump(t, server, const CommunityScreen());
+    final like = find.byKey(const Key('feed-like-4'));
+    final save = find.byKey(const Key('feed-favorite-4'));
+    await t.tap(like);
+    await t.pump();
+    await t.tap(like);
+    await t.tap(save);
+    await t.pump(const Duration(milliseconds: 500));
+    expect(server.favorite, isTrue);
+    expect(
+      server.transport.requests.where((r) => r.path.endsWith('/like')),
+      hasLength(1),
+    );
+    server.likeGate!.complete();
+    await t.pumpAndSettle();
+    expect(find.descendant(of: save, matching: find.text('1')), findsOneWidget);
+    expect(find.descendant(of: like, matching: find.text('7')), findsOneWidget);
+  });
+  testWidgets('时间线独立点赞收藏，回执校正计数，取消与失败回滚', (t) async {
+    final server = _Server();
+    await _pump(t, server, const CommunityScreen());
+    final like = find.byKey(const Key('feed-like-4'));
+    final save = find.byKey(const Key('feed-favorite-4'));
+    await t.tap(like);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+    expect(server.liked, isTrue);
+    await t.pumpAndSettle();
+    expect(find.descendant(of: like, matching: find.text('7')), findsOneWidget);
+    await t.tap(save);
+    await t.pumpAndSettle();
+    expect(server.favorite, isTrue);
+    await t.tap(like);
+    await t.pumpAndSettle();
+    expect(server.liked, isFalse);
+    server.failLike = true;
+    await t.tap(like);
+    await t.pumpAndSettle();
+    expect(find.textContaining('点赞失败'), findsOneWidget);
+    expect(find.descendant(of: like, matching: find.text('6')), findsOneWidget);
+    expect(find.descendant(of: save, matching: find.text('1')), findsOneWidget);
+    await t.tap(save);
+    await t.pumpAndSettle();
+    expect(server.favorite, isFalse);
+    expect(find.byType(PostDetailScreen), findsNothing);
+    expect(
+      server.transport.requests.where((r) => r.path == 'community/feed'),
+      hasLength(1),
+    );
+  });
+  testWidgets('切换到关注后旧点赞回执不会写入新列表', (t) async {
+    final server = _Server()..likeGate = Completer<void>();
+    await _pump(t, server, const CommunityScreen());
+    await t.tap(find.byKey(const Key('feed-like-4')));
+    await t.pump();
+    await _tap(t, '关注');
+    server.likeGate!.complete();
+    await t.pumpAndSettle();
+    expect(find.text('暂无关注动态'), findsOneWidget);
+    expect(find.byKey(const Key('feed-like-4')), findsNothing);
+  });
+  testWidgets('游客点时间线收藏仅弹出登录', (t) async {
+    final server = _Server();
+    await _pump(t, server, const CommunityScreen(), guest: true);
+    await t.tap(find.byKey(const Key('feed-favorite-4')));
+    await t.pumpAndSettle();
+    expect(find.text('账号登录'), findsOneWidget);
+    expect(server.transport.requests.every((r) => r.method == 'GET'), isTrue);
+  });
   testWidgets('推荐与最新可筛选，关注、我的分开请求', (t) async {
     final server = _Server();
     await _pump(t, server, const CommunityScreen());
@@ -198,12 +329,12 @@ void main() {
     await _tap(t, '清晨');
     expect(find.text('记录四季'), findsOneWidget);
   });
-  testWidgets('游客只见两栏，收藏展开登录且不写入', (t) async {
+  testWidgets('游客只见公开栏，收藏展开登录且不写入', (t) async {
     final server = _Server();
     await _pump(t, server, const CommunityScreen(), guest: true);
     expect(find.text('关注'), findsNothing);
     expect(find.text('我的'), findsNothing);
-    await _tap(t, '查看详情');
+    await _tap(t, '冬日');
     await _tap(t, '收藏 0');
     expect(find.byType(TextField), findsAtLeastNWidgets(2));
     expect(server.transport.requests.every((r) => r.method == 'GET'), isTrue);

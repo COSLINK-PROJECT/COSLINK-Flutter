@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
 import 'notification_models.dart';
 import 'notification_repository.dart';
@@ -291,10 +292,10 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildHeader(scheme),
-        const SizedBox(height: 10),
+        const SizedBox(height: CoslinkSpace.md),
         _buildCategoryChips(scheme),
         if (_notice != null) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: CoslinkSpace.md),
           Text(
             _notice!,
             style: TextStyle(
@@ -305,9 +306,12 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
           ),
         ],
         if (_error != null) ...[
-          const SizedBox(height: 10),
-          Text(_error!, style: TextStyle(color: scheme.error, fontSize: 13)),
-          const SizedBox(height: 8),
+          const SizedBox(height: CoslinkSpace.md),
+          Text(
+            _error!,
+            style: TextStyle(color: scheme.error, fontSize: 13, height: 1.4),
+          ),
+          const SizedBox(height: CoslinkSpace.sm),
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton(
@@ -316,7 +320,7 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
             ),
           ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: CoslinkSpace.md),
         if (items == null && _error == null)
           ..._buildLoading(scheme)
         else if (items != null && items.isEmpty)
@@ -334,59 +338,70 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
         : _category == notificationCategoryAll
         ? '$_unread 条未读 · 共 $_total 条'
         : '$_unread 条未读 · ${notificationCategoryLabel(_category)} $_total 条';
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: scheme.outline),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    // 从主题 labelLarge 派生，保留中文字体回退；仅收敛字号与颜色。
+    final markAllLabelStyle = Theme.of(context).textTheme.labelLarge?.copyWith(
+      color: scheme.onSecondaryContainer,
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '通知中心',
-                      style: TextStyle(
-                        color: scheme.onSurface,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+              Text(
+                '通知中心',
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
                 ),
               ),
-              TextButton(onPressed: _loadFirst, child: const Text('刷新')),
+              const SizedBox(height: 3),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 12.5,
+                ),
+              ),
             ],
           ),
-          if (_unread > 0) ...[
-            const SizedBox(height: 8),
-            FilledButton.tonal(
-              onPressed: _markingAll ? null : _markAll,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(44),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
+        ),
+        if (_unread > 0) ...[
+          const SizedBox(width: CoslinkSpace.sm),
+          FilledButton.tonal(
+            onPressed: _markingAll ? null : _markAll,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(CoslinkRadius.small),
               ),
-              child: Text(_markingAll ? '处理中…' : '全部标为已读'),
             ),
-          ],
+            child: Text(
+              _markingAll ? '处理中…' : '全部标为已读',
+              style: markAllLabelStyle,
+            ),
+          ),
         ],
-      ),
+        const SizedBox(width: CoslinkSpace.xs),
+        TextButton(
+          onPressed: _loadFirst,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            tapTargetSize: MaterialTapTargetSize.padded,
+          ),
+          child: const Text('刷新'),
+        ),
+      ],
     );
   }
 
@@ -416,7 +431,7 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
   List<Widget> _buildLoading(ColorScheme scheme) {
     return [
       const LinearProgressIndicator(),
-      const SizedBox(height: 8),
+      const SizedBox(height: CoslinkSpace.sm),
       Text(
         '正在加载通知…',
         style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
@@ -426,62 +441,77 @@ class _NotificationsPanelState extends State<NotificationsPanel> {
 
   Widget _buildEmpty(ColorScheme scheme) {
     final isAll = _category == notificationCategoryAll;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: scheme.outline),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            isAll ? '暂无通知' : '「${notificationCategoryLabel(_category)}」暂无通知',
-            style: TextStyle(
-              color: scheme.onSurface,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: CoslinkSpace.base,
+            vertical: CoslinkSpace.xxl,
           ),
-          const SizedBox(height: 6),
-          Text(
-            isAll ? '预约状态、评论点赞关注、系统与举报处理通知会出现在这里。' : '切换其他分类，或稍后再回来看看。',
-            style: TextStyle(
-              color: scheme.onSurfaceVariant,
-              fontSize: 12.5,
-              height: 1.45,
-            ),
+          child: Column(
+            children: [
+              Icon(
+                Icons.notifications_none_rounded,
+                size: 26,
+                color: scheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: CoslinkSpace.md),
+              Text(
+                isAll
+                    ? '暂无通知'
+                    : '「${notificationCategoryLabel(_category)}」暂无通知',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.1,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                isAll ? '预约状态、评论点赞关注、系统与举报处理通知会出现在这里。' : '切换其他分类，或稍后再回来看看。',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 13.5,
+                  height: 1.5,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+        const Divider(height: 1),
+      ],
     );
   }
 
   List<Widget> _buildList(ColorScheme scheme, List<NotificationItem> items) {
     final remaining = _total - items.length;
     return [
+      const Divider(height: 1),
       for (var index = 0; index < items.length; index++) ...[
-        if (index > 0) const SizedBox(height: 10),
-        _NotificationCard(
+        _NotificationRow(
           item: items[index],
           marking: _markingId == items[index].id,
           onTap: () => _open(items[index]),
         ),
+        const Divider(height: 1),
       ],
       if (_loadingMore) ...[
-        const SizedBox(height: 12),
+        const SizedBox(height: CoslinkSpace.md),
         const LinearProgressIndicator(),
       ],
       if (items.length < _total) ...[
-        const SizedBox(height: 12),
+        const SizedBox(height: CoslinkSpace.base),
         OutlinedButton(
           onPressed: _loadingMore ? null : _loadMore,
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(CoslinkRadius.control),
             ),
           ),
           child: Text(_loadingMore ? '加载中…' : '加载更多（剩余 $remaining 条）'),
@@ -520,17 +550,16 @@ class _CategoryChip extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
               decoration: BoxDecoration(
-                color: selected
-                    ? scheme.onPrimary.withAlpha(46)
-                    : scheme.error.withAlpha(30),
-                borderRadius: BorderRadius.circular(999),
+                color: selected ? scheme.primary : scheme.primary.withAlpha(28),
+                borderRadius: BorderRadius.circular(CoslinkRadius.pill),
               ),
               child: Text(
                 count > 99 ? '99+' : '$count',
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
-                  color: selected ? scheme.onPrimary : scheme.error,
+                  height: 1.35,
+                  color: selected ? scheme.onPrimary : scheme.primary,
                 ),
               ),
             ),
@@ -541,8 +570,9 @@ class _CategoryChip extends StatelessWidget {
   }
 }
 
-class _NotificationCard extends StatelessWidget {
-  const _NotificationCard({
+/// 细线分隔的通知行：未读用左侧圆点 + 浅青纸底 + 加粗标题区分，不再整卡堆叠。
+class _NotificationRow extends StatelessWidget {
+  const _NotificationRow({
     required this.item,
     required this.marking,
     required this.onTap,
@@ -555,130 +585,153 @@ class _NotificationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final background = item.read ? scheme.surface : scheme.secondaryContainer;
-    final titleColor = item.read
-        ? scheme.onSurface
-        : scheme.onSecondaryContainer;
+    final unread = !item.read;
     final hasTitle = item.title.trim().isNotEmpty;
+    final hint = item.targetHint;
+    final actor = item.actor;
+    final unreadBackground = Color.alphaBlend(
+      scheme.secondaryContainer.withAlpha(180),
+      Theme.of(context).scaffoldBackgroundColor,
+    );
     final hintStyle = TextStyle(
       color: scheme.primary,
       fontSize: 12,
       fontWeight: FontWeight.w600,
+      height: 1.4,
     );
-    final hint = item.targetHint;
-    final actor = item.actor;
     return Material(
-      color: background,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: scheme.outline),
-      ),
+      color: unread ? unreadBackground : Colors.transparent,
       child: InkWell(
         onTap: marking ? null : onTap,
         child: Padding(
-          padding: const EdgeInsets.all(17),
-          child: Column(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  if (!item.read) ...[
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: scheme.primary,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.primary.withAlpha(28),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Text(
-                      item.kindLabel,
-                      style: TextStyle(
-                        color: scheme.primary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  const SizedBox(width: 8),
-                  Text(
-                    formatDateTime(item.createdAt),
-                    style: TextStyle(
-                      color: scheme.onSurfaceVariant,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
+              SizedBox(
+                width: 16,
+                child: unread
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: Align(
+                          alignment: Alignment.topLeft,
+                          child: Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: scheme.primary,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      )
+                    : null,
               ),
-              const SizedBox(height: 7),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (actor != null) ...[
-                    Container(
-                      width: 26,
-                      height: 26,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: scheme.primary.withAlpha(36),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        actor.initial,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.kindLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: unread
+                                  ? scheme.primary
+                                  : scheme.onSurfaceVariant,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.2,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: CoslinkSpace.sm),
+                        Text(
+                          formatDateTime(item.createdAt),
+                          style: TextStyle(
+                            color: unread
+                                ? scheme.primary
+                                : scheme.onSurfaceVariant,
+                            fontSize: 11.5,
+                            fontWeight: unread
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: CoslinkSpace.sm),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (actor != null) ...[
+                          Container(
+                            width: 26,
+                            height: 26,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: scheme.surface,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: scheme.outline),
+                            ),
+                            child: Text(
+                              actor.initial,
+                              style: TextStyle(
+                                color: scheme.primary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.2,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: CoslinkSpace.sm),
+                        ],
+                        Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              top: actor != null ? 2 : 0,
+                            ),
+                            child: Text(
+                              hasTitle ? item.title : '通知',
+                              style: TextStyle(
+                                color: scheme.onSurface,
+                                fontSize: 15.5,
+                                height: 1.35,
+                                fontWeight: unread
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                letterSpacing: -0.1,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (item.body.trim().isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        item.body,
                         style: TextStyle(
-                          color: scheme.primary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 13.5,
+                          height: 1.5,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
+                    ],
+                    if (hint.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(marking ? '正在打开…' : hint, style: hintStyle),
+                    ] else if (unread && marking) ...[
+                      const SizedBox(height: 6),
+                      Text('正在标为已读…', style: hintStyle),
+                    ],
                   ],
-                  Expanded(
-                    child: Text(
-                      hasTitle ? item.title : '通知',
-                      style: TextStyle(
-                        color: titleColor,
-                        fontSize: 16,
-                        fontWeight: item.read
-                            ? FontWeight.w500
-                            : FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (item.body.trim().isNotEmpty) ...[
-                const SizedBox(height: 7),
-                Text(
-                  item.body,
-                  style: TextStyle(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: 13.5,
-                    height: 1.45,
-                  ),
                 ),
-              ],
-              if (hint.isNotEmpty) ...[
-                const SizedBox(height: 7),
-                Text(marking ? '正在打开…' : hint, style: hintStyle),
-              ] else if (!item.read && marking) ...[
-                const SizedBox(height: 7),
-                Text('正在标为已读…', style: hintStyle),
-              ],
+              ),
             ],
           ),
         ),

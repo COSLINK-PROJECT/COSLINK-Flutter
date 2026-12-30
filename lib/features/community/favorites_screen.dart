@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/community_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/state_views.dart';
 import '../auth/auth_form.dart';
@@ -117,7 +118,10 @@ mixin CommunityPages<W extends StatefulWidget, T> on State<W> {
       if (list != null && list.isEmpty) empty,
       if (list != null)
         for (final item in list)
-          Padding(padding: const EdgeInsets.only(bottom: 14), child: row(item)),
+          Padding(
+            padding: const EdgeInsets.only(bottom: CoslinkSpace.md),
+            child: row(item),
+          ),
       if (loading)
         const LinearProgressIndicator()
       else if (error != null)
@@ -125,6 +129,9 @@ mixin CommunityPages<W extends StatefulWidget, T> on State<W> {
       else if (list != null && total > list.length)
         OutlinedButton(
           onPressed: busy ? null : _next,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+          ),
           child: Text('加载更多（剩余 ${total - list.length} 条）'),
         ),
     ];
@@ -164,7 +171,7 @@ class _FavoritesScreenState extends State<FavoritesScreen>
         footer: Align(
           alignment: Alignment.centerRight,
           child: TextButton.icon(
-            icon: const Icon(Icons.bookmark_remove_outlined),
+            icon: const Icon(Icons.bookmark_remove_outlined, size: 18),
             label: const Text('取消收藏'),
             onPressed: busy || loading
                 ? null

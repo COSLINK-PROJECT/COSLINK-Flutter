@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/coslink_theme.dart';
+
 /// 五角星评分展示，支持半星（向下取半星）。
 class RatingStars extends StatelessWidget {
   const RatingStars({super.key, required this.rating, this.size = 16});
@@ -21,7 +23,7 @@ class RatingStars extends StatelessWidget {
                       ? Icons.star_half_rounded
                       : Icons.star_border_rounded),
             size: size,
-            color: const Color(0xFFF2A93B),
+            color: CoslinkColors.amber,
           ),
       ],
     );

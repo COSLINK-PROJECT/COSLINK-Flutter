@@ -269,14 +269,23 @@ void main() {
         theme: theme,
         child: MaterialApp(
           theme: CoslinkTheme.light(),
-          home: Scaffold(body: HomeScreen(onExploreServices: () {})),
+          home: Scaffold(
+            body: HomeHeader(
+              onCommunity: () {},
+              onServices: () {},
+              onHot: () {},
+              announcement: null,
+              photos: const [],
+              onPost: (_) {},
+              active: false,
+            ),
+          ),
         ),
       ),
     );
     await t.pumpAndSettle();
-    expect(find.text('服务 · 商品 · 社区'), findsOneWidget);
-    expect(find.text('逛逛商品市场'), findsOneWidget);
-    await t.tap(find.text('逛逛商品市场'));
+    expect(find.text('今日热点'), findsOneWidget);
+    await t.tap(find.text('商品'));
     await t.pumpAndSettle();
     expect(find.text('商品市场'), findsOneWidget);
     await _tap(t, '发布商品');

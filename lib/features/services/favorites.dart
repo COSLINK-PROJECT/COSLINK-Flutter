@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/models/service_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import 'market_repository.dart';
 import 'service_detail_screen.dart';
@@ -120,21 +122,26 @@ class _FavoritesState extends State<FavoritesScreen> {
         TextButton(onPressed: load, child: const Text('重试')),
       ] else if (result != null) ...[
         if (result!.items.isEmpty) const Text('暂无可查看的收藏。下架的服务会暂时隐藏。'),
-        for (final item in result!.items)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(item.title),
-            subtitle: Text('${item.displayName} · ${item.city}'),
-            trailing: Text(item.quote),
+        for (var index = 0; index < result!.items.length; index++) ...[
+          if (index > 0)
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: Theme.of(context).colorScheme.outline,
+            ),
+          _FavoriteTile(
+            item: result!.items[index],
             onTap: () async {
               await Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => ServiceDetailScreen(serviceId: item.id),
+                  builder: (_) =>
+                      ServiceDetailScreen(serviceId: result!.items[index].id),
                 ),
               );
               if (mounted) await load();
             },
           ),
+        ],
         if (result!.total > 20)
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -155,4 +162,68 @@ class _FavoritesState extends State<FavoritesScreen> {
       ],
     ],
   );
+}
+
+class _FavoriteTile extends StatelessWidget {
+  const _FavoriteTile({required this.item, required this.onTap});
+
+  final ServiceCardItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(CoslinkRadius.small),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: CoslinkSpace.base),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.32,
+                      letterSpacing: -0.1,
+                    ),
+                  ),
+                  const SizedBox(height: CoslinkSpace.xs + 2),
+                  Text(
+                    '${item.displayName} · ${item.city}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 12.5,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: CoslinkSpace.md),
+            Text(
+              item.quote,
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.1,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

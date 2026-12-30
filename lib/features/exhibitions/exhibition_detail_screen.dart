@@ -197,7 +197,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
     final signedIn = state.signedIn && state.user != null;
     return [
       ExhibitionCoverVisual(item: item, height: 204),
-      const SizedBox(height: 13),
+      const SizedBox(height: CoslinkSpace.md),
       Wrap(
         spacing: 7,
         runSpacing: 7,
@@ -208,27 +208,18 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
             label: item.sourceLabel,
           ),
           ExhibitionStateTag(state: item.state, label: item.stateLabel),
-          PillTag(
-            label: item.phaseLabel,
-            icon: item.phase == 'ongoing'
-                ? Icons.radio_button_checked_rounded
-                : item.phase == 'past'
-                ? Icons.history_rounded
-                : Icons.schedule_rounded,
-            background: scheme.secondaryContainer,
-            foreground: scheme.onSecondaryContainer,
-          ),
+          ExhibitionPhaseTag(phase: item.phase),
         ],
       ),
-      const SizedBox(height: 13),
+      const SizedBox(height: CoslinkSpace.md),
       Text(
         item.title.isEmpty ? '未命名活动' : item.title,
         style: TextStyle(
           color: scheme.onSurface,
-          fontSize: 25,
-          height: 1.24,
-          fontWeight: FontWeight.w900,
-          letterSpacing: -0.6,
+          fontSize: 30,
+          height: 1.16,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.7,
         ),
       ),
       if (_loadError != null) ...[
@@ -256,7 +247,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(46),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: CoslinkRadius.controlAll,
             ),
           ),
         ),
@@ -285,7 +276,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: scheme.surface,
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: CoslinkRadius.cardAll,
             border: Border.all(color: scheme.outline),
           ),
           child: Column(
@@ -333,7 +324,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(15),
+              borderRadius: CoslinkRadius.controlAll,
             ),
           ),
         )
@@ -343,7 +334,7 @@ class _ExhibitionDetailScreenState extends State<ExhibitionDetailScreen> {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: scheme.surface,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: CoslinkRadius.cardAll,
             border: Border.all(color: scheme.outline),
           ),
           child: Text(
@@ -377,11 +368,13 @@ class _SourceNotice extends StatelessWidget {
         : '用户提交活动：尚未公开展示；通过平台审核后会标注「用户提交 · 已通过」展示。';
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       decoration: BoxDecoration(
-        color: tone.withAlpha(18),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: tone.withAlpha(55)),
+        color: tone.withAlpha(
+          Theme.of(context).brightness == Brightness.dark ? 30 : 14,
+        ),
+        borderRadius: CoslinkRadius.controlAll,
+        border: Border.all(color: tone.withAlpha(50)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -419,10 +412,15 @@ class _DetailInfoCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(15, 14, 15, 12),
+      padding: const EdgeInsets.fromLTRB(
+        CoslinkSpace.base,
+        CoslinkSpace.base,
+        CoslinkSpace.base,
+        CoslinkSpace.md,
+      ),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: CoslinkRadius.cardAll,
         border: Border.all(color: scheme.outline),
       ),
       child: Column(
@@ -527,7 +525,7 @@ class _DetailInfoCard extends StatelessWidget {
                   item.officialUrl!,
                   label: '官方链接',
                 ),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(CoslinkRadius.small),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -585,7 +583,7 @@ class _InfoRow extends StatelessWidget {
           height: 32,
           decoration: BoxDecoration(
             color: scheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(CoslinkRadius.small),
           ),
           child: Icon(icon, size: 17, color: scheme.onSecondaryContainer),
         ),

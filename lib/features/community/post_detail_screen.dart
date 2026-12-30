@@ -4,6 +4,7 @@ import '../../core/api/api_client.dart';
 import '../../core/models/community_models.dart';
 import '../../core/models/creator_models.dart' show creatorRoleLabel;
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../auth/auth_form.dart';
 import '../creators/public_creator_screen.dart';
@@ -14,6 +15,7 @@ import 'community_repository.dart';
 import 'user_profile_screen.dart';
 import 'widgets/comment_card.dart';
 import 'widgets/post_card.dart';
+import 'widgets/reaction_button.dart';
 
 /// 动态详情：游客可匿名读取帖子与评论；登录后可点赞、发表评论、删除自己的动态/评论，
 /// 并举报他人内容（内嵌登录卡片，登录成功后自动重载帖子与评论）。
@@ -547,10 +549,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             ),
           ],
           _buildPostBody(post, scheme),
-          const SizedBox(height: 12),
-          _buildActionRow(post, scheme),
+          const SizedBox(height: CoslinkSpace.md),
+          _buildActionRow(post, scheme, signedIn),
           if (_notice != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: CoslinkSpace.sm),
             Text(
               _notice!,
               style: TextStyle(
@@ -562,7 +564,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             ),
           ],
           if (_actionError != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: CoslinkSpace.sm),
             Text(
               _actionError!,
               style: TextStyle(
@@ -572,21 +574,23 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 16),
+          const SizedBox(height: CoslinkSpace.base),
           if (!signedIn && !state.restoring) ...[
             KeyedSubtree(key: _authAnchor, child: _buildAuthCard(scheme)),
-            const SizedBox(height: 18),
+            const SizedBox(height: CoslinkSpace.lg),
           ],
+          const Divider(height: 1, thickness: 1),
+          const SizedBox(height: CoslinkSpace.base),
           Text(
             '评论 · $_commentTotal',
             style: TextStyle(
               color: scheme.onSurface,
               fontSize: 17,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               letterSpacing: -0.2,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: CoslinkSpace.sm),
           ..._buildComments(scheme, comments),
         ],
       ],
@@ -619,10 +623,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   Widget _buildLoadFailure(BuildContext context, ColorScheme scheme) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(CoslinkSpace.lg),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: CoslinkRadius.cardAll,
         border: Border.all(color: scheme.outline),
       ),
       child: Column(
@@ -633,7 +637,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             style: TextStyle(
               color: scheme.error,
               fontSize: 15,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               height: 1.4,
             ),
           ),
@@ -697,23 +701,28 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ),
   );
 
-  Widget _buildActionRow(CommunityPost post, ColorScheme scheme) => Wrap(
-    spacing: 6,
+  Widget _buildActionRow(
+    CommunityPost post,
+    ColorScheme scheme,
+    bool signedIn,
+  ) => Wrap(
+    spacing: CoslinkSpace.xs,
+    runSpacing: CoslinkSpace.xs,
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      FilledButton.tonal(
+      ReactionButton(
+        favorite: false,
+        active: post.likedByMe,
+        count: post.likeCount,
+        signedIn: signedIn,
         onPressed: _locked ? null : _toggleLike,
-        child: Text(
-          post.likedByMe ? '已赞 ${post.likeCount}' : '赞 ${post.likeCount}',
-        ),
       ),
-      FilledButton.tonal(
+      ReactionButton(
+        favorite: true,
+        active: post.favoritedByMe,
+        count: post.favoriteCount,
+        signedIn: signedIn,
         onPressed: _locked ? null : _favorite,
-        child: Text(
-          post.favoritedByMe
-              ? '已收藏 ${post.favoriteCount}'
-              : '收藏 ${post.favoriteCount}',
-        ),
       ),
       if (!post.isMine) ...[
         TextButton(
@@ -738,10 +747,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   Widget _buildAuthCard(ColorScheme scheme) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(CoslinkSpace.base),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: CoslinkRadius.cardAll,
         border: Border.all(color: scheme.outline),
       ),
       child: _authPrompt
@@ -781,10 +790,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     });
                   },
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 42),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
                   ),
                   child: const Text('登录 / 注册'),
                 ),
@@ -802,10 +809,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         return [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(CoslinkSpace.base),
             decoration: BoxDecoration(
               color: scheme.surface,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: CoslinkRadius.cardAll,
               border: Border.all(color: scheme.outline),
             ),
             child: Column(
@@ -852,10 +859,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       return [
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(CoslinkSpace.lg),
           decoration: BoxDecoration(
             color: scheme.surface,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: CoslinkRadius.cardAll,
             border: Border.all(color: scheme.outline),
           ),
           child: Text(
@@ -903,10 +910,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         OutlinedButton(
           onPressed: _locked ? null : _loadMoreComments,
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(46),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
+            minimumSize: const Size.fromHeight(48),
           ),
           child: Text(_loadingMore ? '加载中…' : '加载更多评论（剩余 $remaining 条）'),
         ),
@@ -922,10 +926,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         !_locked && draftLength >= 1 && draftLength <= maxCommentLength;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(CoslinkSpace.base),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: CoslinkRadius.cardAll,
         border: Border.all(color: scheme.outline),
       ),
       child: Column(
@@ -980,9 +984,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 onPressed: canSubmit ? _submitComment : null,
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(0, 44),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
                 ),
                 child: Text(
                   _commentBusy

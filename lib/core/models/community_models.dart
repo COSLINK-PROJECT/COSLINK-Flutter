@@ -591,13 +591,15 @@ class CommunityUserStats {
     required this.posts,
     required this.followers,
     required this.following,
+    this.likesReceived = 0,
   });
-  final int posts, followers, following;
+  final int posts, followers, following, likesReceived;
   factory CommunityUserStats.fromJson(Map<String, dynamic> json) =>
       CommunityUserStats(
         posts: _countOf(json['posts']),
         followers: _countOf(json['followers']),
         following: _countOf(json['following']),
+        likesReceived: _countOf(json['likes_received']),
       );
 }
 

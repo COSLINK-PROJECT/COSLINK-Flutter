@@ -6,6 +6,7 @@ import '../../core/api/api_client.dart';
 import '../../core/models/creator_models.dart';
 import '../../core/models/service_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/data_image.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/photo_picker.dart';
@@ -211,28 +212,28 @@ class _MyServicesScreenState extends State<MyServicesScreen> {
             ),
           )
         else
-          for (final item in items)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _OwnedServiceCard(
-                item: item,
-                busy: _busy,
-                onEdit: () => _openEditor(serviceId: item.id),
-                onDetail: () => _openDetail(item.id),
-                onSubmit: () => _act('已提交审核，请等待管理员审核', (repo) async {
-                  await repo.submit(item.id);
-                }),
-                onOffline: () => _act('服务已下架', (repo) async {
-                  await repo.offline(item.id);
-                }),
-                onCover: (jpeg) => _act('封面已更新', (repo) async {
-                  await repo.uploadCover(item.id, jpeg);
-                }),
-                onRemoveCover: () => _act('封面已删除', (repo) async {
-                  await repo.deleteCover(item.id);
-                }),
-              ),
+          for (var index = 0; index < items.length; index++) ...[
+            if (index > 0)
+              Divider(height: 1, thickness: 1, color: scheme.outline),
+            _OwnedServiceCard(
+              item: items[index],
+              busy: _busy,
+              onEdit: () => _openEditor(serviceId: items[index].id),
+              onDetail: () => _openDetail(items[index].id),
+              onSubmit: () => _act('已提交审核，请等待管理员审核', (repo) async {
+                await repo.submit(items[index].id);
+              }),
+              onOffline: () => _act('服务已下架', (repo) async {
+                await repo.offline(items[index].id);
+              }),
+              onCover: (jpeg) => _act('封面已更新', (repo) async {
+                await repo.uploadCover(items[index].id, jpeg);
+              }),
+              onRemoveCover: () => _act('封面已删除', (repo) async {
+                await repo.deleteCover(items[index].id);
+              }),
             ),
+          ],
       ],
     );
   }
@@ -270,14 +271,8 @@ class _OwnedServiceCard extends StatelessWidget {
     if (item.activeBookings > 0) {
       summary.write('  ·  ${item.activeBookings} 个进行中预约');
     }
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: scheme.outline),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: CoslinkSpace.base),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -289,9 +284,10 @@ class _OwnedServiceCard extends StatelessWidget {
                   item.title,
                   style: TextStyle(
                     color: scheme.onSurface,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    height: 1.3,
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.32,
+                    letterSpacing: -0.2,
                   ),
                 ),
               ),
@@ -303,22 +299,22 @@ class _OwnedServiceCard extends StatelessWidget {
                       ? scheme.error
                       : scheme.primary,
                   fontSize: 12.5,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: CoslinkSpace.xs + 2),
           Text(
             '${item.categoryName}  ·  ${serviceModeLabel(item.serviceMode)}  ·  ${item.city}',
             style: TextStyle(
-              color: scheme.primary,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
+              color: scheme.onSurfaceVariant,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
               height: 1.4,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
             summary.toString(),
             style: TextStyle(
@@ -339,14 +335,14 @@ class _OwnedServiceCard extends StatelessWidget {
             ),
           ],
           if (hasCover) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: CoslinkSpace.md),
             RemoteOrDataImage(
               source: item.cover,
-              height: 130,
-              borderRadius: BorderRadius.circular(16),
+              height: 150,
+              borderRadius: CoslinkRadius.mediaAll,
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: CoslinkSpace.md),
           Wrap(
             spacing: 8,
             runSpacing: 6,

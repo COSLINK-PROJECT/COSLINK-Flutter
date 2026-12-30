@@ -24,6 +24,15 @@ COSLINK 的 Flutter 移动端客户端（Android 优先），由原 Kotlin/Jetpa
 商品市场与服务市场分开，商品和漫展均通过首页进入，不新增底栏。
 首页 → 漫展日历：按城市、时间浏览，查看地点、地图、主办方和官方链接。登录后可收藏、提交和编辑；我的 → 我的漫展可查看审核结果和收藏。用户提交通过审核后仍标为「用户提交」。需要后端迁移 `011_exhibitions.sql`。
 
+## 设计系统（纸墨青）
+
+- 规范与令牌：[DESIGN.md](DESIGN.md)、`lib/core/theme/coslink_theme.dart`。
+- 心理模型：暖纸底 `#F7F7F2`、白纸面、墨色标题、灰绿说明，只用深青 `#1B5147` 一个强调色；内容优先于容器，靠留白、字号与发丝线建立层级，去除装饰性渐变、发光与图标底块。
+- 间距 4/8 基数（8/12/16/24/32/48），圆角按角色固定（控件 12、卡片 18、媒体 16、胶囊 999），阴影只用于底栏/浮层。
+- 动效：按压 120ms、状态 180ms、面板 260ms、页面 420ms，缓动 `cubic-bezier(.22,.8,.2,1)`；尊重系统「减少动态效果」设置。
+- 响应式：<840 为单列 + 悬浮五栏；≥840 切换为左侧导航轨，正文列收敛到 760/720 宽，详情页保持 44+ 触控区与安全区。
+- 页面预览（不随默认测试运行）：`SHOT_DIR=/tmp/shots flutter test tool/design_preview_test.dart`；`SHOT_DARK=1` 生成深色主题截图（需本机 `/tmp/NotoSansSC.ttf` 或 `PREVIEW_CJK_FONT` 提供中文字体）。
+
 ## 技术架构
 
 ```text
@@ -41,12 +50,12 @@ lib/
     models/                      user / creator_models / service_models / product_models / community_models
     repositories/creator_repository.dart
     utils/                       format（金额/码点/时间/档期 ISO）、json_utils（安全解析）
-    theme/coslink_theme.dart     亮/暗 ColorScheme 与输入框、弹窗、SnackBar 样式
+    theme/coslink_theme.dart     纸墨青设计令牌（颜色/间距/圆角/动效/断点）与亮暗主题、组件样式
     platform/native_bridge.dart  pickImage / 加密会话 / 外观偏好 MethodChannel 封装
   features/
-    shell/                       五栏 IndexedStack + 液态玻璃底栏
+    shell/                       IndexedStack + 悬浮五栏胶囊（宽屏改为左侧导航轨）
     home/ community/ products/ services/ creators/ bookings/ notifications/ messages/ profile/ settings/ auth/
-  shared/widgets/                DetailScaffold/CoslinkPage/AppTextField/BrandHeroCard、PhotoPicker/PhotoPreview、RemoteOrDataImage、状态视图、AuthorAvatar、液态玻璃底栏
+  shared/widgets/                DetailScaffold/CoslinkPage/AppTextField/BrandHeroCard、editorial（SectionHeader/PaperPanel/SoftTag/PressScale）、PhotoPicker/PhotoPreview、RemoteOrDataImage、状态视图、AuthorAvatar、液态玻璃底栏
 android/app/src/main/kotlin/.../MainActivity.kt
                                  coslink/native 通道：Keystore AES-GCM（AAD 绑定 API origin）、系统相册选图（本地最长边 1800、JPEG 质量 90/75/55、≤2MB）、外观偏好
 ```
@@ -72,7 +81,7 @@ android/app/src/main/kotlin/.../MainActivity.kt
 - **社区 2.5**：游客只读（仅推荐/最新），登录写入；关注、我的、收藏、拉黑等操作未登录时展开内嵌 `AuthForm`，登录成功后自动重拉；举报弹窗支持「版权投诉」（`category=copyright`）与普通举报，422/409 保留弹窗展示服务端原因；回复统一挂在根评论下并显示「回复 @昵称」，删除父评论按 `removed_ids` 级联移出；拉黑后隐藏作者内容并禁止互动，黑名单页可解除；列表刷新/分页/滚动位置保持；内容只由客户端提交正文、图片与视频，不支持外链贴图。
 - **图片**：接口返回的封面/社区图是 `data:image/jpeg;base64,...`（新图存私有对象文件，旧图兼容 BLOB），头像字段为 base64；选图经 Android 原生压缩为 JPEG（最长边 1800、≤2MB），上传为 multipart（`avatar` / `evidence` / `image` / 社区 `images[]`）。调试构建或 `--dart-define=COSLINK_DEBUG_SAMPLES=true` 时提供「调试示例图」与「调试示例视频」（`assets/sample.jpg`、`assets/sample_video.mp4`，供 APKSim 无系统相册场景）。
 - **媒体与视频**：图片仍以 JPEG Data URL 返回，多图以 `media[]` 展示九宫格并支持全屏缩放；视频为 `GET /community/media/{id}`（Range 流），详情页用 `video_player` 内嵌播放并显示封面/时长，播放失败保留封面提示；发布时多图走 `images[]`、视频走 `video` + 可选 `cover`。`assets/sample_video.mp4` 仅用于调试示例视频。
-- **外观**：设置页可选跟随系统/浅色/深色，持久化到本地偏好；所有新页面使用 `Theme.of(context).colorScheme`，品牌深绿渐变卡片在亮暗主题下均保持可读。
+- **外观**：设置页可选跟随系统/浅色/深色，持久化到本地偏好；所有新页面使用 `Theme.of(context).colorScheme`，视觉规范见 [DESIGN.md](DESIGN.md)（暖纸底 + 墨色文字 + 单一深青强调色、8px 间距刻度、卡片 18 / 控件 12 / 媒体 16 圆角、按角色取 token；宽屏 ≥840 切换为左侧导航轨，手机保留悬浮五栏胶囊）。
 
 ## 本地开发与运行
 

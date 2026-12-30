@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
 import 'message_models.dart';
 import 'message_repository.dart';
@@ -191,11 +192,14 @@ class _ConversationsPanelState extends State<ConversationsPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _headerCard(scheme, subtitle),
+        _buildHeader(scheme, subtitle),
         if (_error != null) ...[
-          const SizedBox(height: 10),
-          Text(_error!, style: TextStyle(color: scheme.error, fontSize: 13)),
-          const SizedBox(height: 8),
+          const SizedBox(height: CoslinkSpace.md),
+          Text(
+            _error!,
+            style: TextStyle(color: scheme.error, fontSize: 13, height: 1.4),
+          ),
+          const SizedBox(height: CoslinkSpace.sm),
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton(
@@ -205,33 +209,37 @@ class _ConversationsPanelState extends State<ConversationsPanel> {
           ),
         ],
         if (items == null && _error == null) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: CoslinkSpace.md),
           const LinearProgressIndicator(),
         ],
         if (items != null && items.isEmpty) ...[
-          const SizedBox(height: 12),
-          _emptyCard(scheme),
+          const SizedBox(height: CoslinkSpace.md),
+          _buildEmpty(scheme),
         ],
         if (items != null && items.isNotEmpty) ...[
-          for (final item in items)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: _ConversationCard(
-                item: item,
-                myUserId: widget.myUserId,
-                onTap: () => _openConversation(item),
-              ),
+          const SizedBox(height: CoslinkSpace.md),
+          const Divider(height: 1),
+          for (final item in items) ...[
+            _ConversationRow(
+              item: item,
+              myUserId: widget.myUserId,
+              onTap: () => _openConversation(item),
             ),
+            const Divider(height: 1),
+          ],
           if (_loadingMore) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: CoslinkSpace.md),
             const LinearProgressIndicator(),
           ],
           if (items.length < _total) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: CoslinkSpace.base),
             OutlinedButton(
               onPressed: _loadingMore ? null : _loadMore,
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(CoslinkRadius.control),
+                ),
               ),
               child: Text(
                 _loadingMore ? '加载中…' : '加载更多（剩余 ${_total - items.length} 个）',
@@ -243,85 +251,94 @@ class _ConversationsPanelState extends State<ConversationsPanel> {
     );
   }
 
-  Widget _headerCard(ColorScheme scheme, String subtitle) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(18, 16, 10, 16),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: scheme.outline),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '我的私信',
-                  style: TextStyle(
-                    color: scheme.onSurface,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
+  Widget _buildHeader(ColorScheme scheme, String subtitle) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '我的私信',
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: 12.5,
-                  ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 12.5,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () => setState(_reloadFirst),
-            child: const Text('刷新'),
-          ),
-        ],
-      ),
+        ),
+        TextButton(
+          onPressed: () => setState(_reloadFirst),
+          child: const Text('刷新'),
+        ),
+      ],
     );
   }
 
-  Widget _emptyCard(ColorScheme scheme) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: scheme.outline),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '暂无私信',
-            style: TextStyle(
-              color: scheme.onSurface,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
+  Widget _buildEmpty(ColorScheme scheme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: CoslinkSpace.base,
+            vertical: CoslinkSpace.xxl,
           ),
-          const SizedBox(height: 6),
-          Text(
-            '预约建立后会自动创建会话；也可以在预约详情点「联系对方」发起私信。',
-            style: TextStyle(
-              color: scheme.onSurfaceVariant,
-              fontSize: 12.5,
-              height: 1.5,
-            ),
+          child: Column(
+            children: [
+              Icon(
+                Icons.chat_bubble_outline_rounded,
+                size: 26,
+                color: scheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: CoslinkSpace.md),
+              Text(
+                '暂无私信',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.1,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '预约建立后会自动创建会话；也可以在预约详情点「联系对方」发起私信。',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 13.5,
+                  height: 1.5,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+        const Divider(height: 1),
+      ],
     );
   }
 }
 
-class _ConversationCard extends StatelessWidget {
-  const _ConversationCard({
+/// 细线分隔的会话行：未读用左侧圆点 + 浅青纸底 + 加粗预览区分，不再整卡堆叠。
+class _ConversationRow extends StatelessWidget {
+  const _ConversationRow({
     required this.item,
     required this.myUserId,
     required this.onTap,
@@ -336,37 +353,51 @@ class _ConversationCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final unread = item.hasUnread;
     final badge = item.unreadCount > 99 ? '99+' : '${item.unreadCount}';
+    final unreadBackground = Color.alphaBlend(
+      scheme.secondaryContainer.withAlpha(180),
+      Theme.of(context).scaffoldBackgroundColor,
+    );
     return Material(
-      color: unread ? scheme.secondaryContainer : scheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: unread ? Colors.transparent : scheme.outline),
-      ),
-      clipBehavior: Clip.antiAlias,
+      color: unread ? unreadBackground : Colors.transparent,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(vertical: 14),
           child: Row(
             children: [
+              SizedBox(
+                width: 12,
+                child: Center(
+                  child: unread
+                      ? Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        )
+                      : null,
+                ),
+              ),
               Container(
-                width: 46,
-                height: 46,
+                width: 44,
+                height: 44,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: scheme.primary.withAlpha(36),
+                  color: scheme.secondaryContainer,
                   shape: BoxShape.circle,
                 ),
                 child: Text(
                   item.peer.initial,
                   style: TextStyle(
-                    color: scheme.primary,
-                    fontSize: 16,
+                    color: scheme.onSecondaryContainer,
+                    fontSize: 15,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: CoslinkSpace.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -380,14 +411,16 @@ class _ConversationCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: scheme.onSurface,
-                              fontSize: 14.5,
+                              fontSize: 15,
+                              height: 1.3,
                               fontWeight: unread
-                                  ? FontWeight.w800
+                                  ? FontWeight.w700
                                   : FontWeight.w600,
+                              letterSpacing: -0.1,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: CoslinkSpace.sm),
                         Text(
                           formatConversationTime(
                             item.lastMessage?.createdAt ?? item.updatedAt,
@@ -397,6 +430,9 @@ class _ConversationCard extends StatelessWidget {
                                 ? scheme.primary
                                 : scheme.onSurfaceVariant,
                             fontSize: 11.5,
+                            fontWeight: unread
+                                ? FontWeight.w600
+                                : FontWeight.w400,
                           ),
                         ),
                       ],
@@ -413,27 +449,31 @@ class _ConversationCard extends StatelessWidget {
                               color: unread
                                   ? scheme.onSurface
                                   : scheme.onSurfaceVariant,
-                              fontSize: 12.5,
+                              fontSize: 13,
+                              height: 1.4,
                             ),
                           ),
                         ),
                         if (unread) ...[
-                          const SizedBox(width: 8),
+                          const SizedBox(width: CoslinkSpace.sm),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
+                              horizontal: 7,
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
                               color: scheme.primary,
-                              borderRadius: BorderRadius.circular(999),
+                              borderRadius: BorderRadius.circular(
+                                CoslinkRadius.pill,
+                              ),
                             ),
                             child: Text(
                               badge,
                               style: TextStyle(
                                 color: scheme.onPrimary,
-                                fontSize: 11,
+                                fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
+                                height: 1.35,
                               ),
                             ),
                           ),

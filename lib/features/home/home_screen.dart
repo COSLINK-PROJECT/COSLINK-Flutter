@@ -1,945 +1,698 @@
-import 'dart:math' as math;
-import 'dart:ui' as ui;
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/api/api_client.dart';
+import '../../core/models/community_models.dart';
 import '../../core/theme/coslink_theme.dart';
-import '../../shared/widgets/state_views.dart';
+import '../../core/utils/format.dart';
+import '../../shared/widgets/data_image.dart';
 import '../exhibitions/exhibitions_screen.dart';
 import '../products/products_screen.dart';
+import 'home_toolbar.dart';
 
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.onExploreServices});
+/// 首页顶部内容。数据由页面壳传入，组件本身不请求接口。
+///
+/// [extent] 包含组件自身的上下内边距，左右留白由父组件（通常为 18）提供。
+class HomeHeader extends StatefulWidget {
+  const HomeHeader({
+    super.key,
+    required this.onCommunity,
+    required this.onServices,
+    required this.onHot,
+    required this.announcement,
+    required this.photos,
+    required this.onPost,
+    required this.active,
+  });
 
-  final VoidCallback onExploreServices;
+  static const double extent = 316;
+
+  final VoidCallback onCommunity;
+  final VoidCallback onServices;
+  final VoidCallback onHot;
+  final String? announcement;
+  final List<CommunityPost> photos;
+  final ValueChanged<CommunityPost> onPost;
+  final bool active;
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  State<HomeHeader> createState() => _HomeHeaderState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  final HttpApi _api = HttpApi();
-  HealthStatus? _health;
-  String? _error;
-  bool _loading = true;
+class _HomeHeaderState extends State<HomeHeader> {
+  final _controller = PageController();
+  Timer? _timer;
+  int _page = 0;
+  bool get _fallback =>
+      widget.photos.isEmpty && (widget.announcement?.trim().isEmpty ?? true);
+
+  int get _pageCount => _fallback
+      ? 2
+      : (widget.announcement?.trim().isNotEmpty ?? false)
+      ? widget.photos.length + 1
+      : widget.photos.length;
 
   @override
-  void initState() {
-    super.initState();
-    _checkHealth();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTimer();
   }
 
-  Future<void> _checkHealth({bool showLoading = true}) async {
-    if (showLoading && mounted) {
-      setState(() {
-        _loading = true;
-        _error = null;
+  @override
+  void didUpdateWidget(covariant HomeHeader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_page >= _pageCount && _pageCount > 0) {
+      _page = _pageCount - 1;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _controller.hasClients) _controller.jumpToPage(_page);
       });
     }
-    try {
-      final health = await _api.fetchHealth();
-      if (!mounted) return;
-      setState(() {
-        _health = health;
-        _error = null;
-        _loading = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _health = null;
-        _error = failureMessage(error);
-        _loading = false;
-      });
+    _syncTimer();
+  }
+
+  void _syncTimer() {
+    _timer?.cancel();
+    if (!widget.active ||
+        _pageCount < 2 ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return;
     }
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted || !_controller.hasClients || _pageCount < 2) return;
+      if (_controller.position.isScrollingNotifier.value ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      final next = (_page + 1) % _pageCount;
+      _controller.animateToPage(
+        next,
+        duration: CoslinkMotion.travel,
+        curve: CoslinkMotion.settle,
+      );
+    });
   }
 
-  void _openExhibitions() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const ExhibitionsScreen()));
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _controller.dispose();
+    super.dispose();
   }
 
-  Future<void> _openProducts() async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const ProductsScreen()));
-  }
+  void _openProducts() => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => const ProductsScreen()));
+
+  void _openExhibitions() => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => const ExhibitionsScreen()));
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return SafeArea(
-      bottom: false,
-      child: RefreshIndicator(
-        color: scheme.primary,
-        backgroundColor: scheme.surface,
-        onRefresh: () => _checkHealth(showLoading: false),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 126),
-          physics: const AlwaysScrollableScrollPhysics(
-            parent: BouncingScrollPhysics(),
+    final hasAnnouncement = widget.announcement?.trim().isNotEmpty ?? false;
+    return SizedBox(
+      height: HomeHeader.extent,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: CoslinkSpace.sm),
+          HomeToolbar(
+            onServices: widget.onServices,
+            announcement: widget.announcement,
           ),
-          children: [
-            _BrandHeader(online: _health?.isHealthy ?? false),
-            const SizedBox(height: 18),
-            _HeroCard(
-              onExploreServices: widget.onExploreServices,
-              onExploreProducts: _openProducts,
+          const SizedBox(height: CoslinkSpace.md),
+          Expanded(
+            child: PageView.builder(
+              controller: _controller,
+              itemCount: _pageCount,
+              onPageChanged: (value) => setState(() => _page = value),
+              itemBuilder: (_, index) {
+                if (_fallback) {
+                  final calendars = index == 0;
+                  return _FallbackCard(
+                    kicker: '发现',
+                    title: calendars ? '漫展日历' : '创作服务',
+                    text: calendars ? '按城市和日期查找展会' : '找摄影师、妆娘和毛娘',
+                    onTap: calendars ? _openExhibitions : widget.onServices,
+                  );
+                }
+                if (hasAnnouncement && index == 0) {
+                  final text = widget.announcement!.trim();
+                  return _NoticeCard(
+                    text: text,
+                    onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        scrollable: true,
+                        title: const Text('平台公告'),
+                        content: Text(text),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('关闭'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+                final photoIndex = hasAnnouncement ? index - 1 : index;
+                return _FeatureCard(
+                  post: widget.photos[photoIndex],
+                  onTap: () => widget.onPost(widget.photos[photoIndex]),
+                );
+              },
             ),
-            const SizedBox(height: 12),
-            _ExhibitionEntryCard(onTap: _openExhibitions),
-            const SizedBox(height: 14),
-            const _CapabilityRow(),
-            const SizedBox(height: 24),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+          const SizedBox(height: CoslinkSpace.sm),
+          SizedBox(
+            height: 6,
+            child: _pageCount > 1
+                ? Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        '接口联调',
-                        style: TextStyle(
-                          color: scheme.onSurface,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.3,
+                      for (var i = 0; i < _pageCount; i++)
+                        AnimatedContainer(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : CoslinkMotion.state,
+                          curve: CoslinkMotion.settle,
+                          margin: const EdgeInsets.symmetric(horizontal: 2),
+                          width: i == _page ? 16 : 4,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: i == _page
+                                ? scheme.primary
+                                : scheme.onSurfaceVariant.withValues(
+                                    alpha: 0.32,
+                                  ),
+                            borderRadius: BorderRadius.circular(
+                              CoslinkRadius.pill,
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '实时读取本地 PHP API 的健康状态',
-                        style: TextStyle(
-                          color: scheme.onSurfaceVariant,
-                          fontSize: 12,
-                        ),
-                      ),
                     ],
-                  ),
-                ),
-                PillTag(
-                  label: _loading
-                      ? '检测中'
-                      : _error == null
-                      ? 'LIVE'
-                      : 'OFFLINE',
-                  background: _loading
-                      ? scheme.surfaceContainerHighest
-                      : _error == null
-                      ? scheme.secondaryContainer
-                      : scheme.error.withAlpha(26),
-                  foreground: _loading
-                      ? scheme.onSurfaceVariant
-                      : _error == null
-                      ? scheme.onSecondaryContainer
-                      : scheme.error,
-                  icon: _loading
-                      ? Icons.sync_rounded
-                      : _error == null
-                      ? Icons.check_circle_rounded
-                      : Icons.error_outline_rounded,
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            _HealthCard(
-              loading: _loading,
-              health: _health,
-              error: _error,
-              apiBaseUrl: _api.baseUrl,
-              onRetry: () => _checkHealth(),
-            ),
-          ],
-        ),
+                  )
+                : null,
+          ),
+          const SizedBox(height: CoslinkSpace.sm),
+          _QuickActions(
+            onCommunity: widget.onCommunity,
+            onServices: widget.onServices,
+            onHot: widget.onHot,
+            onExhibitions: _openExhibitions,
+            onProducts: _openProducts,
+          ),
+        ],
       ),
     );
   }
 }
 
-/// 首页漫展入口：不打乱五栏导航，直接进入漫展列表（城市 / 时间筛选、收藏与提交）。
-class _ExhibitionEntryCard extends StatelessWidget {
-  const _ExhibitionEntryCard({required this.onTap});
+/// 快捷入口：去掉彩色图标底块与琥珀强调，统一为墨色图标 + 文字，
+/// 顶部一条细线把入口区与轮播区分开。
+class _QuickActions extends StatelessWidget {
+  const _QuickActions({
+    required this.onCommunity,
+    required this.onServices,
+    required this.onHot,
+    required this.onExhibitions,
+    required this.onProducts,
+  });
 
+  final VoidCallback onCommunity, onServices, onHot, onExhibitions, onProducts;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final actions = <({String label, IconData icon, VoidCallback onTap})>[
+      (label: '社区', icon: Icons.people_alt_outlined, onTap: onCommunity),
+      (label: '服务', icon: Icons.design_services_outlined, onTap: onServices),
+      (label: '今日热点', icon: Icons.local_fire_department_outlined, onTap: onHot),
+      (label: '漫展', icon: Icons.celebration_outlined, onTap: onExhibitions),
+      (label: '商品', icon: Icons.shopping_bag_outlined, onTap: onProducts),
+    ];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Divider(height: 1, thickness: 1),
+        SizedBox(
+          height: 52,
+          child: Row(
+            children: [
+              for (final action in actions)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(
+                          CoslinkRadius.control,
+                        ),
+                        onTap: action.onTap,
+                        child: SizedBox(
+                          height: 48,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                action.icon,
+                                size: 21,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(height: 3),
+                              // 窄屏 + 大字号时整体等比缩小，避免「今日热点」被截成省略号。
+                              SizedBox(
+                                height: 18,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    action.label,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: TextStyle(
+                                      color: scheme.onSurface,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.2,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const Divider(height: 1, thickness: 1),
+      ],
+    );
+  }
+}
+
+/// 轮播页的统一纸面容器：白底 + 细描边 + 卡片圆角 18，不使用渐变与投影。
+class _EditorialCard extends StatelessWidget {
+  const _EditorialCard({required this.onTap, required this.child});
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: CoslinkRadius.cardAll,
+        side: BorderSide(color: scheme.outline),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(onTap: onTap, child: child),
+    );
+  }
+}
+
+/// 编辑式小标：一段深青短线 + 字距放开的标签，替代图标底块。
+class _Kicker extends StatelessWidget {
+  const _Kicker(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 2,
+          decoration: BoxDecoration(
+            color: scheme.primary,
+            borderRadius: BorderRadius.circular(1),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          text,
+          style: TextStyle(
+            color: scheme.primary,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1,
+            height: 1.2,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 平台公告：大字号公告标题 + 查看全文，右下角一枚细线四角星作为唯一的品牌装饰。
+/// 四角星只占底部一行的高度，公告文字仍享满整行宽度，320 窄屏不会被挤压。
+class _NoticeCard extends StatelessWidget {
+  const _NoticeCard({required this.text, required this.onTap});
+
+  final String text;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: scheme.outline),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: const ValueKey('home-exhibitions-entry'),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
-            child: Row(
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF2D5C54), Color(0xFF1B463E)],
-                    ),
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: const Icon(
-                    Icons.celebration_rounded,
-                    color: Color(0xFFE4F2E1),
-                    size: 23,
+    return _EditorialCard(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 16, 16, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _Kicker('平台公告'),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                    height: 1.35,
+                    letterSpacing: -0.3,
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+            ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Row(
-                        children: [
-                          Text(
-                            '漫展日历',
-                            style: TextStyle(
-                              color: scheme.onSurface,
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                          const SizedBox(width: 7),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: scheme.secondaryContainer,
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: Text(
-                              '新上线',
-                              style: TextStyle(
-                                color: scheme.onSecondaryContainer,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w800,
-                                height: 1.1,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
                       Text(
-                        '找同城展会、收藏下一场见面，也可以提交你发现的活动',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                        '查看全文',
                         style: TextStyle(
-                          color: scheme.onSurfaceVariant,
-                          fontSize: 11.5,
-                          height: 1.4,
+                          color: scheme.primary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.2,
                         ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 15,
+                        color: scheme.primary,
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.arrow_forward_rounded,
-                    size: 18,
-                    color: scheme.onSecondaryContainer,
+                const Spacer(),
+                IgnorePointer(
+                  child: _SparkleMark(
+                    size: 40,
+                    color: scheme.primary.withValues(alpha: 0.42),
                   ),
                 ),
               ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BrandHeader extends StatelessWidget {
-  const _BrandHeader({required this.online});
-
-  final bool online;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: CoslinkColors.primary,
-            borderRadius: BorderRadius.circular(13),
-            boxShadow: [
-              BoxShadow(
-                color: CoslinkColors.primary.withAlpha(42),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
-          child: const Stack(
-            alignment: Alignment.center,
-            children: [
-              Icon(Icons.link_rounded, color: Colors.white, size: 23),
-              Positioned(
-                right: 7,
-                top: 7,
-                child: CircleAvatar(
-                  radius: 2.4,
-                  backgroundColor: Color(0xFFB7F0D3),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 10),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'COSLINK',
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontSize: 20,
-                height: 1,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 1.2,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'CREATIVE COMMUNITY',
-              style: TextStyle(
-                color: scheme.onSurfaceVariant,
-                fontSize: 9,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.25,
-              ),
             ),
           ],
         ),
-        const Spacer(),
-        PillTag(
-          label: online ? 'FLUTTER · LIVE' : 'FLUTTER',
-          icon: Icons.bolt_rounded,
-          background: scheme.secondaryContainer,
-          foreground: scheme.onSecondaryContainer,
-        ),
-      ],
-    );
-  }
-}
-
-class _HeroCard extends StatelessWidget {
-  const _HeroCard({
-    required this.onExploreServices,
-    required this.onExploreProducts,
-  });
-
-  final VoidCallback onExploreServices;
-  final VoidCallback onExploreProducts;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 230),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2D5C54), Color(0xFF1E4B43), Color(0xFF143A33)],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: CoslinkColors.primaryDeep.withAlpha(52),
-            blurRadius: 26,
-            spreadRadius: -4,
-            offset: const Offset(0, 14),
-          ),
-        ],
-      ),
-      child: Stack(
-        children: [
-          const Positioned.fill(
-            child: IgnorePointer(child: CustomPaint(painter: _HeroPainter())),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 20, 18, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withAlpha(24),
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(color: Colors.white.withAlpha(36)),
-                  ),
-                  child: const Text(
-                    '从灵感到同好',
-                    style: TextStyle(
-                      color: Color(0xFFD9EDE6),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 13),
-                const Text(
-                  '从角色灵感\n到下一场创作',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 27,
-                    height: 1.18,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.4,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  '在这里认识妆娘、毛娘和摄影师。',
-                  style: TextStyle(
-                    color: Colors.white.withAlpha(190),
-                    fontSize: 12.5,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    Material(
-                      color: const Color(0xFFE4F2E1),
-                      borderRadius: BorderRadius.circular(15),
-                      child: InkWell(
-                        onTap: onExploreServices,
-                        borderRadius: BorderRadius.circular(15),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '逛逛服务市场',
-                                style: TextStyle(
-                                  color: CoslinkColors.primaryDeep,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              SizedBox(width: 5),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                color: CoslinkColors.primaryDeep,
-                                size: 16,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Material(
-                      color: Colors.white.withAlpha(30),
-                      borderRadius: BorderRadius.circular(15),
-                      child: InkWell(
-                        onTap: onExploreProducts,
-                        borderRadius: BorderRadius.circular(15),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '逛逛商品市场',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              SizedBox(width: 5),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                color: Colors.white,
-                                size: 16,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
 }
 
-class _HeroPainter extends CustomPainter {
-  const _HeroPainter();
+/// 品牌四角星线稿：纯描边 CustomPaint，低透明度 primary，无底块、无投影。
+class _SparkleMark extends StatelessWidget {
+  const _SparkleMark({required this.size, required this.color});
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final glow = Paint()
-      ..shader = ui.Gradient.radial(
-        Offset(size.width * 0.86, size.height * 0.28),
-        size.width * 0.5,
-        [
-          const Color(0xFF8FE3C0).withAlpha(70),
-          const Color(0xFF8FE3C0).withAlpha(0),
-        ],
-      );
-    canvas.drawRect(Offset.zero & size, glow);
-
-    final center = Offset(size.width - 48, 75);
-    final ring = Paint()
-      ..color = Colors.white.withAlpha(22)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 13;
-    canvas.drawCircle(center, 43, ring);
-
-    final thinRing = Paint()
-      ..color = Colors.white.withAlpha(42)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    canvas.drawCircle(center, 56, thinRing);
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: 56),
-      -math.pi * 0.7,
-      math.pi * 0.62,
-      false,
-      Paint()
-        ..color = const Color(0xFFB7F0D3).withAlpha(168)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2
-        ..strokeCap = StrokeCap.round,
-    );
-
-    _drawSparkle(
-      canvas,
-      Offset(size.width - 106, size.height * 0.62),
-      11,
-      Colors.white.withAlpha(205),
-    );
-    _drawSparkle(
-      canvas,
-      Offset(size.width - 20, size.height * 0.63),
-      6,
-      const Color(0xFFB7F0D3).withAlpha(200),
-    );
-    _drawSparkle(
-      canvas,
-      Offset(size.width - 80, 26),
-      5,
-      Colors.white.withAlpha(110),
-    );
-
-    final orbit = Paint()
-      ..color = Colors.white.withAlpha(28)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1;
-    final path = Path()
-      ..moveTo(size.width * 0.54, size.height * 0.92)
-      ..cubicTo(
-        size.width * 0.7,
-        size.height * 0.72,
-        size.width * 0.88,
-        size.height * 0.8,
-        size.width * 1.02,
-        size.height * 0.62,
-      );
-    canvas.drawPath(path, orbit);
-  }
-
-  void _drawSparkle(Canvas canvas, Offset center, double radius, Color color) {
-    final path = Path()
-      ..moveTo(center.dx, center.dy - radius)
-      ..quadraticBezierTo(
-        center.dx + radius * 0.18,
-        center.dy - radius * 0.18,
-        center.dx + radius,
-        center.dy,
-      )
-      ..quadraticBezierTo(
-        center.dx + radius * 0.18,
-        center.dy + radius * 0.18,
-        center.dx,
-        center.dy + radius,
-      )
-      ..quadraticBezierTo(
-        center.dx - radius * 0.18,
-        center.dy + radius * 0.18,
-        center.dx - radius,
-        center.dy,
-      )
-      ..quadraticBezierTo(
-        center.dx - radius * 0.18,
-        center.dy - radius * 0.18,
-        center.dx,
-        center.dy - radius,
-      )
-      ..close();
-    canvas.drawPath(path, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(covariant _HeroPainter oldDelegate) => false;
-}
-
-class _CapabilityRow extends StatelessWidget {
-  const _CapabilityRow();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _CapabilityCard(
-            icon: Icons.cloud_done_rounded,
-            title: '真实接口',
-            caption: '服务 · 商品 · 社区',
-            color: Theme.of(context).colorScheme.primary,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _CapabilityCard(
-            icon: Icons.blur_on_rounded,
-            title: '液态玻璃',
-            caption: '五栏导航',
-            color: CoslinkColors.sky,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _CapabilityCard(
-            icon: Icons.bolt_rounded,
-            title: 'Flutter',
-            caption: '跨端开发',
-            color: CoslinkColors.amber,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _CapabilityCard extends StatelessWidget {
-  const _CapabilityCard({
-    required this.icon,
-    required this.title,
-    required this.caption,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String title;
-  final String caption;
+  final double size;
   final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: scheme.outline),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            style: TextStyle(
-              color: scheme.onSurface,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            caption,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10.5),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(painter: _SparklePainter(color: color)),
+  );
 }
 
-class _HealthCard extends StatelessWidget {
-  const _HealthCard({
-    required this.loading,
-    required this.health,
-    required this.error,
-    required this.apiBaseUrl,
-    required this.onRetry,
+class _SparklePainter extends CustomPainter {
+  const _SparklePainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.shortestSide / 2;
+    final c = size.center(Offset.zero);
+    Offset at(double x, double y) => Offset(c.dx + x * r, c.dy + y * r);
+    final top = at(0, -1);
+    final right = at(1, 0);
+    final bottom = at(0, 1);
+    final left = at(-1, 0);
+    // 四段二次贝塞尔在中心附近收腰，形成克制的四角星火花轮廓。
+    final path = Path()
+      ..moveTo(top.dx, top.dy)
+      ..quadraticBezierTo(
+        at(-0.06, 0.06).dx,
+        at(-0.06, 0.06).dy,
+        right.dx,
+        right.dy,
+      )
+      ..quadraticBezierTo(
+        at(-0.06, -0.06).dx,
+        at(-0.06, -0.06).dy,
+        bottom.dx,
+        bottom.dy,
+      )
+      ..quadraticBezierTo(
+        at(0.06, -0.06).dx,
+        at(0.06, -0.06).dy,
+        left.dx,
+        left.dy,
+      )
+      ..quadraticBezierTo(
+        at(0.06, 0.06).dx,
+        at(0.06, 0.06).dy,
+        top.dx,
+        top.dy,
+      )
+      ..close();
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true
+      ..color = color;
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_SparklePainter oldDelegate) => oldDelegate.color != color;
+}
+
+/// 无公告、无照片时的兜底入口：漫展日历 / 创作服务。
+class _FallbackCard extends StatelessWidget {
+  const _FallbackCard({
+    required this.kicker,
+    required this.title,
+    required this.text,
+    required this.onTap,
   });
 
-  final bool loading;
-  final HealthStatus? health;
-  final String? error;
-  final String apiBaseUrl;
-  final VoidCallback onRetry;
+  final String kicker, title, text;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final card = BoxDecoration(
-      color: scheme.surface,
-      borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: scheme.outline),
-    );
-    if (loading) {
-      return Container(
-        padding: const EdgeInsets.all(18),
-        decoration: card,
+    return _EditorialCard(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 16, 16, 14),
         child: Row(
           children: [
-            SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.4,
-                color: scheme.primary,
-              ),
-            ),
-            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '正在检测 PHP API',
-                    style: TextStyle(
-                      color: scheme.onSurface,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'GET /api/v1/health',
-                    style: TextStyle(
-                      color: scheme.onSurfaceVariant,
-                      fontSize: 11.5,
+                  _Kicker(kicker),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: scheme.onSurface,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                              height: 1.25,
+                              letterSpacing: -0.4,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            text,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                              fontSize: 13,
+                              height: 1.45,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: CoslinkSpace.md),
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: scheme.outline),
+              ),
+              child: Icon(
+                Icons.arrow_forward_rounded,
+                size: 18,
+                color: scheme.primary,
+              ),
+            ),
           ],
         ),
-      );
-    }
+      ),
+    );
+  }
+}
 
-    if (error != null || health == null) {
-      return Container(
-        padding: const EdgeInsets.all(18),
-        decoration: card,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                _StatusOrb(online: false),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'API 未连接',
-                    style: TextStyle(
-                      color: scheme.onSurface,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
+/// 编辑式头条：左侧文字（推荐标、标题 / 正文、作者），右侧整幅媒体。
+/// 不再用深色渐变压字，文字留在纸面，图片只做媒体本身。
+class _FeatureCard extends StatelessWidget {
+  const _FeatureCard({required this.post, required this.onTap});
+
+  final CommunityPost post;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final bodyColor = scheme.brightness == Brightness.dark
+        ? CoslinkColors.darkBody
+        : CoslinkColors.body;
+    final image =
+        post.image ?? (post.media.isNotEmpty ? post.media.first.url : null);
+    final title = post.title?.trim() ?? '';
+    final body = post.body.trim();
+    final heading = title.isNotEmpty ? title : body;
+    final time = formatCommunityTime(post.createdAt?.toIso8601String());
+
+    return _EditorialCard(
+      onTap: onTap,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 12, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _Kicker('推荐作品'),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          heading,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: 17.5,
+                            fontWeight: FontWeight.w700,
+                            height: 1.34,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        if (title.isNotEmpty && body.isNotEmpty) ...[
+                          const SizedBox(height: CoslinkSpace.xs),
+                          Text(
+                            body,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: bodyColor,
+                              fontSize: 13,
+                              height: 1.45,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                ),
-                TextButton.icon(
-                  onPressed: onRetry,
-                  icon: const Icon(Icons.refresh_rounded, size: 17),
-                  label: const Text('重新检测'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              error ?? '没有读取到健康状态',
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: scheme.onSurfaceVariant,
-                fontSize: 12,
-                height: 1.45,
-              ),
-            ),
-            const SizedBox(height: 10),
-            _MetaLine(label: '接口地址', value: apiBaseUrl),
-          ],
-        ),
-      );
-    }
-
-    final status = health!;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: card,
-      child: Column(
-        children: [
-          Row(
-            children: [
-              _StatusOrb(online: status.isHealthy),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      status.isHealthy ? 'API 已连接' : 'API 状态异常',
-                      style: TextStyle(
-                        color: scheme.onSurface,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          post.author.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            height: 1.2,
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '服务 ${status.service} · 状态 ${status.status}',
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 11.5,
-                      ),
-                    ),
-                  ],
-                ),
+                      if (time.isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          '· $time',
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: 11.5,
+                            height: 1.2,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
               ),
-              TextButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh_rounded, size: 17),
-                label: const Text('重新检测'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          _MetaLine(label: '接口地址', value: apiBaseUrl),
-          if (status.requestId != null) ...[
-            const SizedBox(height: 8),
-            _MetaLine(label: '请求 ID', value: status.requestId!),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _StatusOrb extends StatelessWidget {
-  const _StatusOrb({required this.online});
-
-  final bool online;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final color = online ? scheme.primary : scheme.error;
-    return Container(
-      width: 34,
-      height: 34,
-      decoration: BoxDecoration(
-        color: color.withAlpha(26),
-        shape: BoxShape.circle,
-      ),
-      child: Icon(
-        online ? Icons.check_circle_rounded : Icons.cloud_off_rounded,
-        color: color,
-        size: 19,
-      ),
-    );
-  }
-}
-
-class _MetaLine extends StatelessWidget {
-  const _MetaLine({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withAlpha(120),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: scheme.onSurfaceVariant,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.end,
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+          SizedBox(
+            width: 128,
+            child: image != null && image.trim().isNotEmpty
+                ? RemoteOrDataImage(
+                    source: image,
+                    height: double.infinity,
+                    borderRadius: BorderRadius.zero,
+                  )
+                : ColoredBox(color: scheme.surfaceContainerHighest),
           ),
         ],
       ),

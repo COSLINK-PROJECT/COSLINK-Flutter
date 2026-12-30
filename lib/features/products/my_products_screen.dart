@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/models/product_models.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/data_image.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/state_views.dart';
@@ -177,42 +178,64 @@ class _MyProductsScreenState extends ProductState<MyProductsScreen> {
       children: protectedBody('登录后即可管理你发布的商品。', () {
         final items = _items;
         return [
-          BrandHeroCard(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  '管理你的闲置与创作好物',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+          Row(
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: scheme.primary,
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  '草稿、待审核、已发布、已驳回与已下架的商品都在这里；审核状态以服务端为准。',
-                  style: TextStyle(
-                    color: Colors.white.withAlpha(200),
-                    fontSize: 12.5,
-                    height: 1.55,
-                  ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'MY LISTINGS',
+                style: TextStyle(
+                  color: scheme.primary,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.3,
                 ),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: _busy ? null : _openCreate,
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('发布新商品'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFE4F2E1),
-                    foregroundColor: const Color(0xFF173C34),
-                    minimumSize: const Size(0, 44),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                ),
-              ],
+              ),
+            ],
+          ),
+          const SizedBox(height: CoslinkSpace.sm),
+          Text(
+            '管理你的闲置与创作好物',
+            style: TextStyle(
+              color: scheme.onSurface,
+              fontSize: 25,
+              fontWeight: FontWeight.w700,
+              height: 1.2,
+              letterSpacing: -0.5,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: CoslinkSpace.sm),
+          Text(
+            '草稿、待审核、已发布、已驳回与已下架的商品都在这里；审核状态以服务端为准。',
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 13,
+              height: 1.6,
+            ),
+          ),
+          const SizedBox(height: CoslinkSpace.base),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.icon(
+              onPressed: _busy ? null : _openCreate,
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('发布新商品'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: CoslinkRadius.controlAll,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: CoslinkSpace.lg),
           if (_busy) ...[
             const LinearProgressIndicator(),
             const SizedBox(height: 10),
@@ -254,11 +277,18 @@ class _MyProductsScreenState extends ProductState<MyProductsScreen> {
                       color: scheme.onSurfaceVariant,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
+                      letterSpacing: 0.1,
                     ),
                   ),
                 ),
                 TextButton(
                   onPressed: _busy ? null : _refresh,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    visualDensity: VisualDensity.compact,
+                    foregroundColor: scheme.onSurfaceVariant,
+                  ),
                   child: const Text('刷新'),
                 ),
               ],
@@ -285,27 +315,27 @@ class _MyProductsScreenState extends ProductState<MyProductsScreen> {
                 onPressed: _busy ? null : _openCreate,
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: CoslinkRadius.controlAll,
                   ),
                 ),
                 child: const Text('发布新商品'),
               ),
             ] else
-              for (final item in items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _OwnedProductCard(
-                    item: item,
-                    busy: _busy,
-                    onView: () => _openEdit(item),
-                    onEdit: () => _openEdit(item),
-                    onDetail: () => _openDetail(item),
-                    onSubmit: () => _submit(item),
-                    onOffline: () => _offline(item),
-                    onDelete: () => _delete(item),
-                  ),
+              for (var index = 0; index < items.length; index++) ...[
+                if (index > 0)
+                  Divider(height: 1, thickness: 1, color: scheme.outline),
+                _OwnedProductCard(
+                  item: items[index],
+                  busy: _busy,
+                  onView: () => _openEdit(items[index]),
+                  onEdit: () => _openEdit(items[index]),
+                  onDetail: () => _openDetail(items[index]),
+                  onSubmit: () => _submit(items[index]),
+                  onOffline: () => _offline(items[index]),
+                  onDelete: () => _delete(items[index]),
                 ),
+              ],
           ],
           const SizedBox(height: 8),
         ];
@@ -342,14 +372,8 @@ class _OwnedProductCard extends StatelessWidget {
     final published = item.status == 'published';
     final submittable = item.submittable;
     final reason = item.reviewReason.trim();
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: scheme.outline),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: CoslinkSpace.base),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -361,9 +385,10 @@ class _OwnedProductCard extends StatelessWidget {
                   item.title,
                   style: TextStyle(
                     color: scheme.onSurface,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    height: 1.3,
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.32,
+                    letterSpacing: -0.2,
                   ),
                 ),
               ),
@@ -371,15 +396,18 @@ class _OwnedProductCard extends StatelessWidget {
               ProductStatusBadge(status: item.status),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: CoslinkSpace.xs + 2),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
                 formatPrice(item.priceFen),
                 style: TextStyle(
-                  color: scheme.primary,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
+                  color: scheme.onSurface,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
                 ),
               ),
               const SizedBox(width: 10),
@@ -388,7 +416,7 @@ class _OwnedProductCard extends StatelessWidget {
                   '${item.categoryName}  ·  ${productTradeTypeLabel(item.tradeType)}  ·  ${item.city}',
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
-                    fontSize: 12.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                     height: 1.4,
                   ),
@@ -399,16 +427,20 @@ class _OwnedProductCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             '${item.imageCount} 张图片  ·  收藏 ${item.favoriteCount}',
-            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12.5),
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 12,
+              height: 1.4,
+            ),
           ),
           if (reason.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: CoslinkSpace.sm),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
                 color: scheme.error.withAlpha(20),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(CoslinkRadius.small),
               ),
               child: Text(
                 '审核/处理说明：$reason',
@@ -421,21 +453,21 @@ class _OwnedProductCard extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 10),
-          if (item.cover != null) ...[
+          const SizedBox(height: CoslinkSpace.md),
+          if (item.cover != null)
             RemoteOrDataImage(
               source: item.cover,
-              height: 130,
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ] else
+              height: 150,
+              borderRadius: CoslinkRadius.mediaAll,
+            )
+          else
             Container(
               width: double.infinity,
-              height: 80,
+              height: 72,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerHighest.withAlpha(120),
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: CoslinkRadius.mediaAll,
               ),
               child: Text(
                 '暂无图片',
@@ -445,7 +477,7 @@ class _OwnedProductCard extends StatelessWidget {
                 ),
               ),
             ),
-          const SizedBox(height: 10),
+          const SizedBox(height: CoslinkSpace.md),
           if (pending) ...[
             Wrap(
               spacing: 8,

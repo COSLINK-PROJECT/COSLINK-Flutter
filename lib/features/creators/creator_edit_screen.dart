@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/creator_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 
 /// 编辑已通过审核的创作者资料：展示名、城市、服务标题、参考起价与介绍。
@@ -90,38 +91,40 @@ class _CreatorEditScreenState extends State<CreatorEditScreen> {
     return DetailScaffold(
       title: '编辑创作者资料',
       children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: scheme.outline),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${widget.profile.role}  ·  已认证',
-                style: TextStyle(
-                  color: scheme.primary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
+        Row(
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: scheme.primary,
+                shape: BoxShape.circle,
               ),
-              const SizedBox(height: 6),
-              Text(
-                '资料修改后立即在公开主页展示；创作者类型不可修改，新增身份请在创作者中心申请。',
-                style: TextStyle(
-                  color: scheme.onSurfaceVariant,
-                  fontSize: 12.5,
-                  height: 1.5,
-                ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '${widget.profile.role}  ·  已认证',
+              style: TextStyle(
+                color: scheme.primary,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.4,
               ),
-            ],
+            ),
+          ],
+        ),
+        const SizedBox(height: CoslinkSpace.sm),
+        Text(
+          '资料修改后立即在公开主页展示；创作者类型不可修改，新增身份请在创作者中心申请。',
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 12.5,
+            height: 1.55,
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: CoslinkSpace.base),
+        Divider(height: 1, color: scheme.outline),
+        const SizedBox(height: CoslinkSpace.base),
         AppTextField(
           label: '展示名',
           controller: _name,
@@ -213,8 +216,8 @@ class _CreatorEditScreenState extends State<CreatorEditScreen> {
           onPressed: canSave ? _save : null,
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+            shape: const RoundedRectangleBorder(
+              borderRadius: CoslinkRadius.controlAll,
             ),
           ),
           child: Text(enabled ? '保存修改' : '正在保存…'),

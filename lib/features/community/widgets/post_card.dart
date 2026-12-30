@@ -24,7 +24,8 @@ IconData communityPostTypeIcon(String type) {
   }
 }
 
-/// 动态卡片：类型徽标、标题、正文、媒体（[PostMedia]）、话题、作者（可点进主页）、
+/// 动态卡片：纸面上唯一需要边界的白底圆角（18）容器，细描边、无投影。
+/// 类型徽标、标题、正文、媒体（[PostMedia]）、话题、作者（可点进主页）、
 /// 点赞/评论/收藏计数与状态徽标；整卡可点（仅 published）进入详情。
 class PostCard extends StatelessWidget {
   const PostCard({
@@ -54,6 +55,9 @@ class PostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final bodyColor = scheme.brightness == Brightness.dark
+        ? CoslinkColors.darkBody
+        : CoslinkColors.body;
     final published = post.isPublished;
     final canOpen = published && onTap != null;
     final title = post.title?.trim() ?? '';
@@ -61,256 +65,242 @@ class PostCard extends StatelessWidget {
         post.media.isNotEmpty ||
         (post.image != null && post.image!.trim().isNotEmpty);
 
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: CoslinkColors.primaryDeep.withAlpha(12),
-            blurRadius: 22,
-            offset: const Offset(0, 9),
-          ),
-        ],
+    return Material(
+      color: scheme.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: CoslinkRadius.cardAll,
+        side: BorderSide(color: scheme.outline),
       ),
-      child: Material(
-        color: scheme.surface,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: BorderSide(color: scheme.outline),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            InkWell(
-              onTap: canOpen ? onTap : null,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: InkWell(
-                            key: Key('post-author-${post.id}'),
-
-                            onTap: onAuthorTap,
-                            child: Row(
-                              children: [
-                                AuthorAvatar(
-                                  name: post.author.displayName,
-                                  size: 48,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              post.author.displayName,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: scheme.onSurface,
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w800,
-                                              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: canOpen ? onTap : null,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                CoslinkSpace.base,
+                CoslinkSpace.base,
+                CoslinkSpace.base,
+                CoslinkSpace.md,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          key: Key('post-author-${post.id}'),
+                          onTap: onAuthorTap,
+                          borderRadius: BorderRadius.circular(
+                            CoslinkRadius.small,
+                          ),
+                          child: Row(
+                            children: [
+                              AuthorAvatar(
+                                name: post.author.displayName,
+                                size: 44,
+                              ),
+                              const SizedBox(width: CoslinkSpace.md),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            post.author.displayName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: scheme.onSurface,
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: -0.1,
                                             ),
                                           ),
-                                          if (post.isMine) ...[
-                                            const SizedBox(width: 6),
-                                            PillTag(
-                                              label: '我的',
-                                              background:
-                                                  scheme.secondaryContainer,
-                                              foreground:
-                                                  scheme.onSecondaryContainer,
-                                            ),
-                                          ],
+                                        ),
+                                        if (post.isMine) ...[
+                                          const SizedBox(width: 6),
+                                          PillTag(
+                                            label: '我的',
+                                            background:
+                                                scheme.secondaryContainer,
+                                            foreground:
+                                                scheme.onSecondaryContainer,
+                                          ),
                                         ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      formatCommunityTime(
+                                        post.createdAt?.toIso8601String(),
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        formatCommunityTime(
-                                          post.createdAt?.toIso8601String(),
-                                        ),
-                                        style: TextStyle(
-                                          color: scheme.onSurfaceVariant,
-                                          fontSize: 11,
-                                        ),
+                                      style: TextStyle(
+                                        color: scheme.onSurfaceVariant,
+                                        fontSize: 11.5,
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        authorAction ??
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                PillTag(
-                                  label: communityPostTypeLabel(post.postType),
-                                  icon: communityPostTypeIcon(post.postType),
-                                ),
-                                if (!published) ...[
-                                  const SizedBox(height: 4),
-                                  CommunityStatusBadge(status: post.status),
-                                ],
+                      ),
+                      const SizedBox(width: CoslinkSpace.sm),
+                      authorAction ??
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              PillTag(
+                                label: communityPostTypeLabel(post.postType),
+                                icon: communityPostTypeIcon(post.postType),
+                              ),
+                              if (!published) ...[
+                                const SizedBox(height: CoslinkSpace.xs),
+                                CommunityStatusBadge(status: post.status),
                               ],
-                            ),
-                      ],
+                            ],
+                          ),
+                    ],
+                  ),
+                  const SizedBox(height: CoslinkSpace.md),
+                  if (authorAction != null) ...[
+                    PillTag(
+                      label: communityPostTypeLabel(post.postType),
+                      icon: communityPostTypeIcon(post.postType),
                     ),
-                    const SizedBox(height: 12),
-                    if (authorAction != null) ...[
-                      PillTag(
-                        label: communityPostTypeLabel(post.postType),
-                        icon: communityPostTypeIcon(post.postType),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    if (title.isNotEmpty) ...[
-                      Text(
-                        title,
-                        maxLines: expandedBody ? null : 2,
-                        overflow: expandedBody ? null : TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: scheme.onSurface,
-                          fontSize: 17.5,
-                          height: 1.32,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(height: 7),
-                    ],
+                    const SizedBox(height: CoslinkSpace.sm),
+                  ],
+                  if (title.isNotEmpty) ...[
                     Text(
-                      post.body,
-                      maxLines: expandedBody ? null : 8,
+                      title,
+                      maxLines: expandedBody ? null : 2,
                       overflow: expandedBody ? null : TextOverflow.ellipsis,
                       style: TextStyle(
                         color: scheme.onSurface,
-                        fontSize: 14.5,
-                        height: 1.58,
+                        fontSize: 19,
+                        height: 1.35,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.35,
                       ),
                     ),
-                    if (hasMedia) ...[
-                      const SizedBox(height: 13),
-                      PostMedia(
-                        post: post,
-                        detail: expandedBody,
-                        maxHeight: imageHeight,
-                      ),
-                    ],
-                    if (post.topics.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final topic in post.topics)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: scheme.secondaryContainer,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                '#${topic.name}',
+                    const SizedBox(height: CoslinkSpace.sm),
+                  ],
+                  Text(
+                    post.body,
+                    maxLines: expandedBody ? null : 8,
+                    overflow: expandedBody ? null : TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: bodyColor,
+                      fontSize: 15,
+                      height: 1.68,
+                    ),
+                  ),
+                  if (hasMedia) ...[
+                    const SizedBox(height: CoslinkSpace.md),
+                    PostMedia(
+                      post: post,
+                      detail: expandedBody,
+                      maxHeight: imageHeight,
+                    ),
+                  ],
+                  if (post.topics.isNotEmpty) ...[
+                    const SizedBox(height: CoslinkSpace.md),
+                    Wrap(
+                      spacing: CoslinkSpace.md,
+                      runSpacing: CoslinkSpace.xs,
+                      children: [
+                        for (final topic in post.topics)
+                          Text(
+                            '#${topic.name}',
+                            style: TextStyle(
+                              color: scheme.primary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              height: 1.3,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                  if (!expandedBody) ...[
+                    const SizedBox(height: CoslinkSpace.md),
+                    Wrap(
+                      spacing: CoslinkSpace.base,
+                      runSpacing: CoslinkSpace.sm,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _Metric(
+                          icon: post.likedByMe
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          label: '赞 ${post.likeCount}',
+                          active: post.likedByMe,
+                        ),
+                        _Metric(
+                          icon: Icons.mode_comment_outlined,
+                          label: '评论 ${post.commentCount}',
+                        ),
+                        _Metric(
+                          icon: post.favoritedByMe
+                              ? Icons.bookmark_rounded
+                              : Icons.bookmark_border_rounded,
+                          label: '收藏 ${post.favoriteCount}',
+                          active: post.favoritedByMe,
+                        ),
+                        if (!published)
+                          Text(
+                            '仅自己可见',
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          )
+                        else if (showDetailHint && canOpen)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '查看详情',
                                 style: TextStyle(
-                                  color: scheme.onSecondaryContainer,
-                                  fontSize: 13,
+                                  color: scheme.primary,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                            ),
-                        ],
-                      ),
-                    ],
-                    if (!expandedBody) ...[
-                      const SizedBox(height: 13),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          _Metric(
-                            icon: post.likedByMe
-                                ? Icons.favorite_rounded
-                                : Icons.favorite_border_rounded,
-                            label: '赞 ${post.likeCount}',
-                            active: post.likedByMe,
-                            activeColor: scheme.error,
-                          ),
-
-                          _Metric(
-                            icon: Icons.mode_comment_outlined,
-                            label: '评论 ${post.commentCount}',
-                          ),
-
-                          _Metric(
-                            icon: post.favoritedByMe
-                                ? Icons.bookmark_rounded
-                                : Icons.bookmark_border_rounded,
-                            label: '收藏 ${post.favoriteCount}',
-                            active: post.favoritedByMe,
-                            activeColor: scheme.primary,
-                          ),
-
-                          if (!published)
-                            Text(
-                              '仅自己可见',
-                              style: TextStyle(
-                                color: scheme.onSurfaceVariant,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                              const SizedBox(width: 2),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                color: scheme.primary,
+                                size: 17,
                               ),
-                            )
-                          else if (showDetailHint && canOpen)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  '查看详情',
-                                  style: TextStyle(
-                                    color: scheme.primary,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(width: 2),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: scheme.primary,
-                                  size: 17,
-                                ),
-                              ],
-                            ),
-                        ],
-                      ),
-                    ],
+                            ],
+                          ),
+                      ],
+                    ),
                   ],
-                ),
+                ],
               ),
             ),
-            if (footer != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-                child: footer,
+          ),
+          if (footer != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                CoslinkSpace.sm,
+                0,
+                CoslinkSpace.sm,
+                CoslinkSpace.sm,
               ),
-          ],
-        ),
+              child: footer,
+            ),
+        ],
       ),
     );
   }
@@ -321,25 +311,21 @@ class _Metric extends StatelessWidget {
     required this.icon,
     required this.label,
     this.active = false,
-    this.activeColor,
   });
 
   final IconData icon;
   final String label;
   final bool active;
-  final Color? activeColor;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final color = active
-        ? (activeColor ?? scheme.error)
-        : scheme.onSurfaceVariant;
+    final color = active ? scheme.primary : scheme.onSurfaceVariant;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: 17, color: color),
-        const SizedBox(width: 4),
+        const SizedBox(width: CoslinkSpace.xs),
         Text(
           label,
           style: TextStyle(

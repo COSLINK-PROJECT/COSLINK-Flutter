@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/service_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/state_views.dart';
@@ -13,8 +14,6 @@ import 'booking_detail_screen.dart';
 import 'booking_models.dart';
 import 'booking_repository.dart';
 import 'booking_status_badge.dart';
-
-const _heroInk = Color(0xFFF1F8ED);
 
 /// 我的预约 / 接单管理：角色切换、状态筛选、分页加载与登录态自动重建。
 class BookingsScreen extends StatefulWidget {
@@ -220,24 +219,45 @@ class _BookingsScreenState extends State<BookingsScreen> {
     final children = <Widget>[];
 
     children.add(
-      BrandHeroCard(
+      Container(
+        padding: const EdgeInsets.fromLTRB(
+          CoslinkSpace.lg,
+          CoslinkSpace.base,
+          CoslinkSpace.lg,
+          CoslinkSpace.lg,
+        ),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: CoslinkRadius.cardAll,
+          border: Border.all(color: scheme.outline),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              _role == 'customer' ? '我下的预约' : '接单管理',
-              style: textTheme.titleLarge?.copyWith(
-                color: _heroInk,
-                fontWeight: FontWeight.w800,
+            Container(
+              width: 26,
+              height: 3,
+              decoration: BoxDecoration(
+                color: scheme.primary,
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: CoslinkSpace.md),
+            Text(
+              _role == 'customer' ? '我下的预约' : '接单管理',
+              style: textTheme.headlineSmall?.copyWith(
+                color: scheme.onSurface,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+              ),
+            ),
+            const SizedBox(height: CoslinkSpace.sm),
             Text(
               _role == 'customer'
                   ? '查看预约进度：创作者接受后开始服务，完成后可评价或发起争议。'
                   : '及时接受或拒绝新预约，开始并完成服务；争议由平台裁决。',
               style: textTheme.bodySmall?.copyWith(
-                color: _heroInk.withAlpha(230),
+                color: scheme.onSurfaceVariant,
                 height: 1.5,
               ),
             ),
@@ -251,12 +271,12 @@ class _BookingsScreenState extends State<BookingsScreen> {
         spacing: 10,
         runSpacing: 8,
         children: <Widget>[
-          FilterChip(
+          ChoiceChip(
             label: const Text('我下的单'),
             selected: _role == 'customer',
             onSelected: (_) => _selectRole('customer'),
           ),
-          FilterChip(
+          ChoiceChip(
             label: const Text('接单管理'),
             selected: _role == 'creator',
             onSelected: (_) => _selectRole('creator'),
@@ -277,13 +297,13 @@ class _BookingsScreenState extends State<BookingsScreen> {
         spacing: 8,
         runSpacing: 8,
         children: <Widget>[
-          FilterChip(
+          ChoiceChip(
             label: const Text('全部'),
             selected: _status.isEmpty,
             onSelected: (_) => _selectStatus(''),
           ),
           for (final entry in bookingStatuses.entries)
-            FilterChip(
+            ChoiceChip(
               label: Text(entry.value),
               selected: _status == entry.key,
               onSelected: (_) => _selectStatus(entry.key),
@@ -406,17 +426,18 @@ class _BookingCard extends StatelessWidget {
       color: scheme.surface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: CoslinkRadius.cardAll,
         side: BorderSide(color: scheme.outline),
       ),
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(CoslinkSpace.base),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Expanded(
                     child: Text(
@@ -426,43 +447,62 @@ class _BookingCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: CoslinkSpace.sm),
                   BookingStatusBadge(status: item.status),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: CoslinkSpace.xs),
               Text(
                 '${item.packageName}  ·  ${item.quote}  ·  ${item.durationMinutes} 分钟',
-                style: textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                formatTimeRange(item.bookingStartAt, item.bookingEndAt),
                 style: textTheme.bodyMedium?.copyWith(
-                  color: scheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '$city  ·  ${serviceModeLabel(item.serviceMode)}',
-                style: textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: CoslinkSpace.sm),
+              Row(
+                children: <Widget>[
+                  Icon(Icons.event_outlined, size: 15, color: scheme.primary),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      formatTimeRange(item.bookingStartAt, item.bookingEndAt),
+                      style: textTheme.titleSmall?.copyWith(
+                        color: scheme.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: CoslinkSpace.sm),
               Text(
+                '$city  ·  ${serviceModeLabel(item.serviceMode)}  ·  '
                 '${role == 'customer' ? '创作者' : '客户'}：$peer',
                 style: textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
+                  height: 1.45,
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                '编号 ${item.bookingNo}  ·  更新于 ${formatDateTime(item.updatedAt)}',
-                style: textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+              const SizedBox(height: CoslinkSpace.md),
+              Divider(height: 1, color: scheme.outline),
+              const SizedBox(height: CoslinkSpace.sm),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      '编号 ${item.bookingNo}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '更新于 ${formatDateTime(item.updatedAt)}',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

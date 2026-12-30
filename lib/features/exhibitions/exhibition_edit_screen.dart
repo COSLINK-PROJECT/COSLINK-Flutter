@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/exhibition_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/data_image.dart';
@@ -160,7 +161,7 @@ class _Editor extends State<ExhibitionEditScreen> {
   }
 
   Widget field(int i, String label, int limit, {int lines = 1}) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.only(bottom: CoslinkSpace.md),
     child: AppTextField(
       label: label,
       controller: fields[i],
@@ -183,11 +184,18 @@ class _Editor extends State<ExhibitionEditScreen> {
         else if (!auth.signedIn)
           const AuthForm()
         else ...[
-          const Text('活动以「用户提交」标注，审核通过后公开。时间按设备所在时区填写。'),
-          const SizedBox(height: 16),
+          Text(
+            '活动以「用户提交」标注，审核通过后公开。时间按设备所在时区填写。',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 13,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: CoslinkSpace.xl),
           field(0, '活动名称', 180),
           field(1, '主办方', 120),
-          for (final from in [true, false])
+          for (final from in [true, false]) ...[
             OutlinedButton.icon(
               onPressed: busy ? null : () => pick(from),
               icon: const Icon(Icons.event_outlined),
@@ -195,7 +203,9 @@ class _Editor extends State<ExhibitionEditScreen> {
                 '${from ? '开始' : '结束'} · ${(from ? start : end).year}年${formatDateTime((from ? start : end).toIso8601String())}',
               ),
             ),
-          const SizedBox(height: 12),
+            if (from) const SizedBox(height: CoslinkSpace.sm),
+          ],
+          const SizedBox(height: CoslinkSpace.md),
           FutureBuilder<List<ExhibitionCity>>(
             future: cities,
             builder: (context, s) {
@@ -217,7 +227,7 @@ class _Editor extends State<ExhibitionEditScreen> {
               );
             },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: CoslinkSpace.md),
           field(2, '场馆名称', 180),
           field(3, '详细地址', 500, lines: 2),
           Row(

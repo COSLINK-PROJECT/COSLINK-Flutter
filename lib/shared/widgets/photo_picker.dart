@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/platform/native_bridge.dart';
+import '../../core/theme/coslink_theme.dart';
 
 /// 调试构建或显式 --dart-define=COSLINK_DEBUG_SAMPLES=true 时显示「调试示例图」，
 /// 用于 APKSim 等没有系统相册的环境联调。
@@ -127,7 +128,7 @@ class PhotoPreview extends StatelessWidget {
     super.key,
     this.height = 200,
     this.width = double.infinity,
-    this.borderRadius = const BorderRadius.all(Radius.circular(18)),
+    this.borderRadius = CoslinkRadius.mediaAll,
     this.fit = BoxFit.cover,
   });
 

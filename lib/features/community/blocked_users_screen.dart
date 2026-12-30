@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/community_models.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
 import '../../shared/widgets/author_avatar.dart';
 import '../../shared/widgets/data_image.dart';
@@ -94,13 +95,22 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen>
       ),
       (user) => Material(
         color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: CoslinkRadius.cardAll,
+          side: BorderSide(color: Theme.of(context).colorScheme.outline),
+        ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 16, 6, 16),
+          padding: const EdgeInsets.fromLTRB(
+            CoslinkSpace.base,
+            CoslinkSpace.md,
+            CoslinkSpace.sm,
+            CoslinkSpace.md,
+          ),
           child: Row(
             children: [
-              communityAvatar(user.nickname, user.avatar),
-              const SizedBox(width: 12),
+              communityAvatar(user.nickname, user.avatar, size: 44),
+              const SizedBox(width: CoslinkSpace.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -109,13 +119,22 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen>
                       user.nickname,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                    if (user.createdAt != null)
+                    if (user.createdAt != null) ...[
+                      const SizedBox(height: 2),
                       Text(
                         '拉黑于 ${formatCommunityTime(user.createdAt?.toIso8601String())}',
-                        style: Theme.of(context).textTheme.bodySmall,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 11.5,
+                        ),
                       ),
+                    ],
                   ],
                 ),
               ),

@@ -11,25 +11,38 @@ const _weekdays = <String>['周一', '周二', '周三', '周四', '周五', '�
 
 String _weekdayOf(DateTime value) => _weekdays[(value.weekday - 1).clamp(0, 6)];
 
+bool _isDark(ColorScheme scheme) => scheme.brightness == Brightness.dark;
+
+/// 暖琥珀在亮/暗主题下的文字色：亮色用 token，暗色提亮保证可读。
+Color _amberInk(ColorScheme scheme) =>
+    _isDark(scheme) ? const Color(0xFFD6A45D) : CoslinkColors.amber;
+
+/// 状态语义色：保留「通过=青、待审=琥珀、驳回=红、下架=中性」，
+/// 以低饱和底色 + 语义文字构成克制的胶囊。
 ({Color background, Color foreground}) _stateColors(
   ColorScheme scheme,
   String state,
 ) {
+  final dark = _isDark(scheme);
   switch (state) {
     case 'approved':
-      return (
-        background: scheme.secondaryContainer,
-        foreground: scheme.onSecondaryContainer,
-      );
+      return dark
+          ? (
+              background: scheme.primary.withAlpha(34),
+              foreground: scheme.primary,
+            )
+          : (
+              background: CoslinkColors.mint,
+              foreground: CoslinkColors.primaryDeep,
+            );
     case 'pending':
-      return (
-        background: CoslinkColors.amber.withAlpha(32),
-        foreground: scheme.brightness == Brightness.dark
-            ? const Color(0xFFF2C987)
-            : const Color(0xFF855710),
-      );
+      final amber = _amberInk(scheme);
+      return (background: amber.withAlpha(dark ? 36 : 24), foreground: amber);
     case 'rejected':
-      return (background: scheme.error.withAlpha(26), foreground: scheme.error);
+      return (
+        background: scheme.error.withAlpha(dark ? 36 : 24),
+        foreground: scheme.error,
+      );
     default:
       return (
         background: scheme.surfaceContainerHighest,
@@ -38,7 +51,7 @@ String _weekdayOf(DateTime value) => _weekdays[(value.weekday - 1).clamp(0, 6)];
   }
 }
 
-/// 来源标签：平台官方（深色强调）/ 用户提交（中性），任何时候都不混淆。
+/// 来源标签：平台官方（深青描边 + 认证图标）/ 用户提交（纸面中性），任何时候都不混淆。
 class ExhibitionSourceTag extends StatelessWidget {
   const ExhibitionSourceTag({
     super.key,
@@ -55,19 +68,20 @@ class ExhibitionSourceTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final official = sourceType == 'official';
-    final background = official
-        ? scheme.primary
-        : scheme.surfaceContainerHighest;
-    final foreground = official ? scheme.onPrimary : scheme.onSurfaceVariant;
+    final foreground = official ? scheme.primary : scheme.onSurface;
+    final iconColor = official ? scheme.primary : scheme.onSurfaceVariant;
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: compact ? 7 : 9,
-        vertical: compact ? 3.5 : 5,
+        horizontal: compact ? 8 : 10,
+        vertical: compact ? 4 : 5,
       ),
       decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999),
-        border: official ? null : Border.all(color: scheme.outline),
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(CoslinkRadius.pill),
+        border: Border.all(
+          color: official ? scheme.primary : scheme.outline,
+          width: official ? 1.1 : 1,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -75,7 +89,7 @@ class ExhibitionSourceTag extends StatelessWidget {
           Icon(
             official ? Icons.verified_rounded : Icons.person_outline_rounded,
             size: compact ? 11 : 13,
-            color: foreground,
+            color: iconColor,
           ),
           const SizedBox(width: 4),
           Text(
@@ -83,8 +97,9 @@ class ExhibitionSourceTag extends StatelessWidget {
             style: TextStyle(
               color: foreground,
               fontSize: compact ? 10.5 : 11.5,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               height: 1.1,
+              letterSpacing: 0.1,
             ),
           ),
         ],
@@ -93,7 +108,7 @@ class ExhibitionSourceTag extends StatelessWidget {
   }
 }
 
-/// 审核 / 上架状态标签（待审核、已通过、已驳回、已下架）。
+/// 审核 / 上架状态标签（待审核、已通过、已驳回、已下架）：语义底色 + 语义文字。
 class ExhibitionStateTag extends StatelessWidget {
   const ExhibitionStateTag({
     super.key,
@@ -119,12 +134,12 @@ class ExhibitionStateTag extends StatelessWidget {
     };
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: compact ? 7 : 9,
-        vertical: compact ? 3.5 : 5,
+        horizontal: compact ? 8 : 10,
+        vertical: compact ? 4 : 5,
       ),
       decoration: BoxDecoration(
         color: colors.background,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(CoslinkRadius.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -136,8 +151,9 @@ class ExhibitionStateTag extends StatelessWidget {
             style: TextStyle(
               color: colors.foreground,
               fontSize: compact ? 10.5 : 11.5,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               height: 1.1,
+              letterSpacing: 0.1,
             ),
           ),
         ],
@@ -146,13 +162,73 @@ class ExhibitionStateTag extends StatelessWidget {
   }
 }
 
-/// 活动封面的统一视觉：有图展示图片（底部渐变压暗），无图使用品牌渐变占位。
+/// 活动阶段标签（即将开始 / 进行中 / 已结束）：进行中用实心深青，其余为纸面细线胶囊。
+class ExhibitionPhaseTag extends StatelessWidget {
+  const ExhibitionPhaseTag({
+    super.key,
+    required this.phase,
+    this.compact = false,
+  });
+
+  final String phase;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final ongoing = phase == 'ongoing';
+    final past = phase == 'past';
+    final background = ongoing ? scheme.primary : scheme.surface;
+    final foreground = ongoing
+        ? scheme.onPrimary
+        : (past ? scheme.onSurfaceVariant : scheme.onSurface);
+    final dot = ongoing
+        ? scheme.onPrimary.withAlpha(190)
+        : (past ? scheme.onSurfaceVariant.withAlpha(150) : _amberInk(scheme));
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 10,
+        vertical: compact ? 4 : 5,
+      ),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(CoslinkRadius.pill),
+        border: ongoing ? null : Border.all(color: scheme.outline),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 5,
+            height: 5,
+            decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            exhibitionPhaseLabel(phase),
+            style: TextStyle(
+              color: foreground,
+              fontSize: compact ? 10.5 : 11.5,
+              fontWeight: FontWeight.w700,
+              height: 1.1,
+              letterSpacing: 0.1,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 活动封面的统一视觉：有图展示图片（无装饰蒙层），无图使用纯色 + 低对比圆环占位。
 class ExhibitionCoverVisual extends StatelessWidget {
   const ExhibitionCoverVisual({
     super.key,
     required this.item,
-    this.height = 136,
-    this.borderRadius = const BorderRadius.all(Radius.circular(24)),
+    this.height = 132,
+    this.borderRadius = const BorderRadius.all(
+      Radius.circular(CoslinkRadius.media),
+    ),
   });
 
   final Exhibition item;
@@ -161,152 +237,48 @@ class ExhibitionCoverVisual extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final cover = item.cover;
     return ClipRRect(
       borderRadius: borderRadius,
       child: SizedBox(
         width: double.infinity,
         height: height,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (cover != null)
-              RemoteOrDataImage(
+        child: cover != null
+            ? RemoteOrDataImage(
                 source: cover,
                 height: height,
                 borderRadius: BorderRadius.zero,
                 fit: BoxFit.cover,
               )
-            else
-              const _CoverPlaceholder(),
-            if (cover != null)
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x14000000), Color(0x66000000)],
-                  ),
-                ),
-              )
-            else
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      CoslinkColors.primaryDeep.withAlpha(70),
-                    ],
-                  ),
-                ),
-              ),
-            if (cover == null && scheme.brightness == Brightness.dark)
-              const Positioned.fill(
-                child: ColoredBox(color: Color(0x22000000)),
-              ),
-          ],
-        ),
+            : const _CoverPlaceholder(),
       ),
     );
   }
 }
 
+/// 无封面占位：纯色纸面 + 低对比细圆环，不再使用渐变、放射光或大装饰图标。
 class _CoverPlaceholder extends StatelessWidget {
   const _CoverPlaceholder();
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2D5C54), Color(0xFF1B463E), Color(0xFF143A33)],
-        ),
-      ),
+    final scheme = Theme.of(context).colorScheme;
+    final dark = _isDark(scheme);
+    final line = scheme.primary.withAlpha(dark ? 28 : 22);
+    return ColoredBox(
+      color: dark ? CoslinkColors.darkSurfaceSoft : CoslinkColors.mint,
       child: Stack(
+        fit: StackFit.expand,
         children: [
           Positioned(
-            right: -28,
-            top: -36,
-            child: Container(
-              width: 150,
-              height: 150,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xFF8FE3C0).withAlpha(85),
-                    const Color(0xFF8FE3C0).withAlpha(0),
-                  ],
-                ),
-              ),
-            ),
+            right: -46,
+            top: -58,
+            child: _CoverRing(size: 176, color: line),
           ),
           Positioned(
-            right: 44,
-            top: 34,
-            child: Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: Colors.white.withAlpha(42),
-                  width: 1.2,
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 18,
+            right: 40,
             bottom: 16,
-            child: Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withAlpha(28),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white.withAlpha(40)),
-                  ),
-                  child: const Icon(
-                    Icons.celebration_rounded,
-                    color: Color(0xFFE4F2E1),
-                    size: 19,
-                  ),
-                ),
-                const SizedBox(width: 9),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      '下一场见面',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        height: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '同城漫展 · 同好相聚',
-                      style: TextStyle(
-                        color: Colors.white.withAlpha(175),
-                        fontSize: 10.5,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            child: _CoverRing(size: 58, color: line),
           ),
         ],
       ),
@@ -314,7 +286,27 @@ class _CoverPlaceholder extends StatelessWidget {
   }
 }
 
-/// 列表卡片：封面 + 日期角标 + 来源/状态标签 + 标题 + 地点/时间 + 收藏数。
+class _CoverRing extends StatelessWidget {
+  const _CoverRing({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: color, width: 1.2),
+      ),
+    );
+  }
+}
+
+/// 列表卡片：媒体 + 日期锚点 + 来源/阶段标签 + 标题 + 地点/时间 + 审核状态与收藏数。
+/// 纸面细线卡片（18 圆角、无投影），日期以深青日期块成为第一视觉锚点。
 class ExhibitionCard extends StatelessWidget {
   const ExhibitionCard({
     super.key,
@@ -331,181 +323,190 @@ class ExhibitionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final start = item.startAt?.toLocal();
-    return Container(
+    final favorited = item.favorited;
+    return Material(
+      color: scheme.surface,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: scheme.outline),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.shadow.withAlpha(12),
-            blurRadius: 22,
-            spreadRadius: -10,
-            offset: const Offset(0, 10),
-          ),
-        ],
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(CoslinkRadius.card),
+        side: BorderSide(color: scheme.outline),
       ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Stack(
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                CoslinkSpace.sm,
+                CoslinkSpace.sm,
+                CoslinkSpace.sm,
+                0,
+              ),
+              child: Stack(
                 children: [
                   ExhibitionCoverVisual(
                     item: item,
-                    height: 140,
-                    borderRadius: BorderRadius.zero,
+                    height: 132,
+                    borderRadius: CoslinkRadius.mediaAll,
                   ),
                   Positioned(
-                    left: 14,
-                    top: 12,
+                    left: 10,
+                    top: 10,
                     child: _DateBadge(start: start),
                   ),
                   Positioned(
-                    right: 14,
-                    top: 12,
+                    right: 10,
+                    top: 10,
                     child: ExhibitionSourceTag(
                       sourceType: item.sourceType,
                       label: item.sourceLabel,
+                      compact: true,
                     ),
                   ),
                   Positioned(
-                    left: 14,
-                    bottom: 12,
-                    child: _PhaseTag(phase: item.phase),
+                    left: 10,
+                    bottom: 10,
+                    child: ExhibitionPhaseTag(phase: item.phase, compact: true),
                   ),
                 ],
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(15, 13, 15, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.title.isEmpty ? '未命名活动' : item.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: scheme.onSurface,
-                        fontSize: 17,
-                        height: 1.3,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.2,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title.isEmpty ? '未命名活动' : item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontSize: 17,
+                      height: 1.3,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _MetaLine(
+                    icon: Icons.place_outlined,
+                    text: item.locationLabel.isEmpty
+                        ? '地点待定'
+                        : item.locationLabel,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(height: 4),
+                  _MetaLine(
+                    icon: Icons.event_outlined,
+                    text: item.dateRangeLabel,
+                    color: scheme.onSurface,
+                    iconColor: scheme.primary,
+                    weight: FontWeight.w600,
+                    maxLines: 2,
+                  ),
+                  const SizedBox(height: 12),
+                  Divider(height: 1, color: scheme.outline),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      ExhibitionStateTag(
+                        state: item.state,
+                        label: item.stateLabel,
+                        compact: true,
                       ),
-                    ),
-                    const SizedBox(height: 9),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.place_outlined,
-                          size: 15,
+                      const SizedBox(width: 8),
+                      Icon(
+                        favorited
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        size: 14,
+                        color: favorited
+                            ? scheme.primary
+                            : scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        item.favoriteCount > 0
+                            ? '${item.favoriteCount} 人收藏'
+                            : '暂无收藏',
+                        style: TextStyle(
                           color: scheme.onSurfaceVariant,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
                         ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            item.locationLabel.isEmpty
-                                ? '地点待定'
-                                : item.locationLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: scheme.onSurfaceVariant,
-                              fontSize: 12.5,
-                              height: 1.35,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.event_outlined,
-                          size: 15,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            item.dateRangeLabel,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: scheme.onSurfaceVariant,
-                              fontSize: 12.5,
-                              height: 1.35,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 11),
-                    Row(
-                      children: [
-                        ExhibitionStateTag(
-                          state: item.state,
-                          label: item.stateLabel,
-                          compact: true,
-                        ),
-                        const SizedBox(width: 6),
-                        if (item.favorited) ...[
-                          Icon(
-                            Icons.favorite_rounded,
-                            size: 13,
-                            color: scheme.error,
-                          ),
-                          const SizedBox(width: 3),
-                        ] else ...[
-                          Icon(
-                            Icons.favorite_border_rounded,
-                            size: 13,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 3),
-                        ],
-                        Text(
-                          item.favoriteCount > 0
-                              ? '${item.favoriteCount} 人收藏'
-                              : '暂无收藏',
-                          style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const Spacer(),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 17,
-                          color: scheme.primary,
-                        ),
-                      ],
-                    ),
-                    if (footer != null) ...[
-                      const SizedBox(height: 12),
-                      Divider(height: 1, color: scheme.outline),
-                      const SizedBox(height: 10),
-                      footer!,
+                      ),
+                      const Spacer(),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 18,
+                        color: scheme.primary,
+                      ),
                     ],
+                  ),
+                  if (footer != null) ...[
+                    const SizedBox(height: 12),
+                    Divider(height: 1, color: scheme.outline),
+                    const SizedBox(height: 10),
+                    footer!,
                   ],
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
+class _MetaLine extends StatelessWidget {
+  const _MetaLine({
+    required this.icon,
+    required this.text,
+    required this.color,
+    this.iconColor,
+    this.weight = FontWeight.w400,
+    this.maxLines = 1,
+  });
+
+  final IconData icon;
+  final String text;
+  final Color color;
+  final Color? iconColor;
+  final FontWeight weight;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1.5),
+          child: Icon(icon, size: 14, color: iconColor ?? color),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            text,
+            maxLines: maxLines,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: color,
+              fontSize: 12.5,
+              height: 1.4,
+              fontWeight: weight,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 日期锚点：深青实心日期块（月 / 日 / 周），是列表卡片的第一视觉落点。
 class _DateBadge extends StatelessWidget {
   const _DateBadge({required this.start});
 
@@ -515,19 +516,13 @@ class _DateBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final value = start;
+    final soft = scheme.onPrimary.withAlpha(205);
     return Container(
-      width: 48,
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      width: 50,
+      padding: const EdgeInsets.symmetric(vertical: 7),
       decoration: BoxDecoration(
-        color: scheme.surface.withAlpha(242),
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(26),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: scheme.primary,
+        borderRadius: BorderRadius.circular(CoslinkRadius.control),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -535,74 +530,31 @@ class _DateBadge extends StatelessWidget {
           Text(
             value == null ? '待定' : '${value.month}月',
             style: TextStyle(
-              color: scheme.onSurfaceVariant,
+              color: soft,
               fontSize: 9.5,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               height: 1.1,
+              letterSpacing: 0.2,
             ),
           ),
-          const SizedBox(height: 1),
+          const SizedBox(height: 2),
           Text(
             value == null ? '--' : twoDigits(value.day),
             style: TextStyle(
-              color: scheme.onSurface,
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
-              height: 1.08,
-              letterSpacing: -0.5,
+              color: scheme.onPrimary,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              height: 1.05,
+              letterSpacing: -0.4,
             ),
           ),
-          const SizedBox(height: 1),
+          const SizedBox(height: 2),
           Text(
             value == null ? '日期' : _weekdayOf(value),
             style: TextStyle(
-              color: scheme.onSurfaceVariant,
-              fontSize: 9,
-              fontWeight: FontWeight.w700,
-              height: 1.1,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PhaseTag extends StatelessWidget {
-  const _PhaseTag({required this.phase});
-
-  final String phase;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final ongoing = phase == 'ongoing';
-    final background = ongoing ? scheme.primary : scheme.surface.withAlpha(236);
-    final foreground = ongoing ? scheme.onPrimary : scheme.onSurface;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: ongoing ? const Color(0xFFB7F0D3) : CoslinkColors.amber,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            exhibitionPhaseLabel(phase),
-            style: TextStyle(
-              color: foreground,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
+              color: soft,
+              fontSize: 9.5,
+              fontWeight: FontWeight.w600,
               height: 1.1,
             ),
           ),
@@ -623,7 +575,7 @@ class ExhibitionOwnerNotice extends StatelessWidget {
     if (item.isPublic) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final rejected = item.state == 'rejected';
-    final tone = rejected ? scheme.error : CoslinkColors.amber;
+    final tone = rejected ? scheme.error : _amberInk(scheme);
     final icon = switch (item.state) {
       'pending' => Icons.hourglass_top_rounded,
       'rejected' => Icons.error_outline_rounded,
@@ -632,17 +584,20 @@ class ExhibitionOwnerNotice extends StatelessWidget {
     };
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(13),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       decoration: BoxDecoration(
-        color: tone.withAlpha(24),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: tone.withAlpha(70)),
+        color: tone.withAlpha(_isDark(scheme) ? 34 : 20),
+        borderRadius: BorderRadius.circular(CoslinkRadius.control),
+        border: Border.all(color: tone.withAlpha(60)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: tone),
-          const SizedBox(width: 9),
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, size: 16, color: tone),
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               item.ownerNotice,
@@ -650,7 +605,7 @@ class ExhibitionOwnerNotice extends StatelessWidget {
                 color: scheme.onSurface,
                 fontSize: 12.5,
                 height: 1.5,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),

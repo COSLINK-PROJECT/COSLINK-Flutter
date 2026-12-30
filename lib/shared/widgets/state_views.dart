@@ -17,6 +17,7 @@ class PageHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final hasSubtitle = subtitle.trim().isNotEmpty;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -26,27 +27,36 @@ class PageHeading extends StatelessWidget {
             children: [
               Text(
                 title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: scheme.onSurface,
                   fontSize: 30,
-                  height: 1.1,
-                  fontWeight: FontWeight.w800,
+                  height: 1.12,
+                  fontWeight: FontWeight.w700,
                   letterSpacing: -0.8,
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  color: scheme.onSurfaceVariant,
-                  fontSize: 13,
-                  height: 1.4,
+              if (hasSubtitle) ...[
+                const SizedBox(height: CoslinkSpace.xs + 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 13.5,
+                    height: 1.35,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
-        ?trailing,
+        if (trailing != null) ...[
+          const SizedBox(width: CoslinkSpace.md),
+          trailing!,
+        ],
       ],
     );
   }
@@ -68,51 +78,61 @@ class ErrorStateCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.all(20),
+      width: double.infinity,
+      padding: const EdgeInsets.all(CoslinkSpace.lg),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(CoslinkRadius.card),
         border: Border.all(color: scheme.outline),
       ),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: scheme.error.withAlpha(26),
-              shape: BoxShape.circle,
+              color: scheme.error.withAlpha(20),
+              borderRadius: BorderRadius.circular(CoslinkRadius.small),
             ),
-            child: Icon(Icons.cloud_off_rounded, color: scheme.error, size: 22),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            title,
-            style: TextStyle(
-              color: scheme.onSurface,
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
+            child: Icon(
+              Icons.cloud_off_rounded,
+              color: scheme.error,
+              size: 20,
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            message,
-            style: TextStyle(
-              color: scheme.onSurfaceVariant,
-              fontSize: 13,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: const Text('重新加载'),
-            style: FilledButton.styleFrom(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
+          const SizedBox(width: CoslinkSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  message,
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 13.5,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: CoslinkSpace.md),
+                OutlinedButton(
+                  onPressed: onRetry,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
+                  child: const Text('重新加载'),
+                ),
+              ],
             ),
           ),
         ],
@@ -138,39 +158,35 @@ class EmptyStateCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
+      padding: const EdgeInsets.symmetric(
+        horizontal: CoslinkSpace.xl,
+        vertical: CoslinkSpace.xxl,
+      ),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(CoslinkRadius.card),
         border: Border.all(color: scheme.outline),
       ),
       child: Column(
         children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: scheme.secondaryContainer,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: scheme.onSecondaryContainer, size: 28),
-          ),
-          const SizedBox(height: 14),
+          Icon(icon, color: scheme.onSurfaceVariant, size: 26),
+          const SizedBox(height: CoslinkSpace.md),
           Text(
             title,
+            textAlign: TextAlign.center,
             style: TextStyle(
               color: scheme.onSurface,
               fontSize: 16,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 7),
+          const SizedBox(height: 6),
           Text(
             message,
             textAlign: TextAlign.center,
             style: TextStyle(
               color: scheme.onSurfaceVariant,
-              fontSize: 13,
+              fontSize: 13.5,
               height: 1.5,
             ),
           ),
@@ -185,7 +201,7 @@ class PillTag extends StatelessWidget {
     super.key,
     required this.label,
     this.background = CoslinkColors.mint,
-    this.foreground = CoslinkColors.primary,
+    this.foreground = CoslinkColors.primaryDeep,
     this.icon,
   });
 
@@ -197,10 +213,10 @@ class PillTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(CoslinkRadius.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -253,18 +269,18 @@ class _SkeletonListState extends State<SkeletonList>
       animation: _controller,
       builder: (context, _) {
         final color = Color.lerp(
-          scheme.surfaceContainerHighest.withAlpha(170),
+          scheme.surfaceContainerHighest.withAlpha(190),
           scheme.surfaceContainerHighest.withAlpha(90),
           _controller.value,
         )!;
         return Column(
           children: List.generate(widget.count, (index) {
             return Container(
-              margin: const EdgeInsets.only(bottom: 14),
-              padding: const EdgeInsets.all(18),
+              margin: const EdgeInsets.only(bottom: CoslinkSpace.md),
+              padding: const EdgeInsets.all(CoslinkSpace.base),
               decoration: BoxDecoration(
                 color: scheme.surface,
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(CoslinkRadius.card),
                 border: Border.all(color: scheme.outline),
               ),
               child: Column(
@@ -273,17 +289,17 @@ class _SkeletonListState extends State<SkeletonList>
                   Row(
                     children: [
                       Container(
-                        width: 40,
-                        height: 40,
+                        width: 36,
+                        height: 36,
                         decoration: BoxDecoration(
                           color: color,
                           shape: BoxShape.circle,
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: CoslinkSpace.sm),
                       Container(
-                        width: 92,
-                        height: 12,
+                        width: 84,
+                        height: 10,
                         decoration: BoxDecoration(
                           color: color,
                           borderRadius: BorderRadius.circular(99),
@@ -291,19 +307,19 @@ class _SkeletonListState extends State<SkeletonList>
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: CoslinkSpace.md),
                   Container(
                     width: double.infinity,
-                    height: 12,
+                    height: 10,
                     decoration: BoxDecoration(
                       color: color,
                       borderRadius: BorderRadius.circular(99),
                     ),
                   ),
-                  const SizedBox(height: 9),
+                  const SizedBox(height: CoslinkSpace.sm),
                   Container(
-                    width: 190,
-                    height: 12,
+                    width: 180,
+                    height: 10,
                     decoration: BoxDecoration(
                       color: color,
                       borderRadius: BorderRadius.circular(99),

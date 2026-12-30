@@ -5,6 +5,7 @@ import '../../core/models/creator_models.dart';
 import '../../core/models/service_models.dart';
 import '../../core/repositories/creator_repository.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import 'market_repository.dart';
@@ -460,13 +461,13 @@ class _ServiceEditScreenState extends State<ServiceEditScreen> {
           onPressed: _formValid ? _save : null,
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(50),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+            shape: const RoundedRectangleBorder(
+              borderRadius: CoslinkRadius.controlAll,
             ),
           ),
           child: Text(
             _busy ? '正在保存…' : (widget.serviceId > 0 ? '保存修改' : '创建服务草稿'),
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
           ),
         ),
       ),
@@ -486,10 +487,10 @@ class _ServiceEditScreenState extends State<ServiceEditScreen> {
     final error = _packageHasContent(pkg) ? _packageError(pkg) : null;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(CoslinkSpace.base),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: CoslinkRadius.cardAll,
         border: Border.all(color: scheme.outline),
       ),
       child: Column(
@@ -502,8 +503,9 @@ class _ServiceEditScreenState extends State<ServiceEditScreen> {
                   '套餐 ${index + 1}',
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
                   ),
                 ),
               ),
@@ -589,7 +591,8 @@ class _ServiceEditScreenState extends State<ServiceEditScreen> {
 TextStyle _sectionTitleStyle(ColorScheme scheme) => TextStyle(
   color: scheme.onSurface,
   fontSize: 16,
-  fontWeight: FontWeight.w800,
+  fontWeight: FontWeight.w700,
+  letterSpacing: -0.1,
 );
 
 class _LoadErrorCard extends StatelessWidget {
@@ -603,10 +606,10 @@ class _LoadErrorCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(CoslinkSpace.lg),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: CoslinkRadius.cardAll,
         border: Border.all(color: scheme.outline),
       ),
       child: Column(

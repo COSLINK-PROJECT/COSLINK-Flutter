@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../auth/auth_form.dart';
 import '../bookings/booking_detail_screen.dart';
@@ -74,19 +75,22 @@ class _MessagesScreenState extends State<MessagesScreen> {
     }
   }
 
+  void _selectTab(String tab) {
+    if (_tab == tab) return;
+    setState(() => _tab = tab);
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.auth.state;
     final scheme = Theme.of(context).colorScheme;
     return CoslinkPage(
-      title: '消息',
+      title: '消息中心',
       subtitle: '会话与通知都会汇总在这里',
       children: [
-        const _MessageHero(),
-        const SizedBox(height: 16),
         if (state.restoring) ...[
           const LinearProgressIndicator(),
-          const SizedBox(height: 10),
+          const SizedBox(height: CoslinkSpace.sm + 2),
           Text(
             '正在恢复登录状态…',
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13.5),
@@ -96,31 +100,15 @@ class _MessagesScreenState extends State<MessagesScreen> {
             '登录后即可查看预约通知与站内私信。',
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13.5),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: CoslinkSpace.md),
           const AuthForm(),
         ] else ...[
-          Row(
-            children: [
-              FilterChip(
-                label: const Text('通知'),
-                selected: _tab == _tabNotifications,
-                onSelected: (_) {
-                  if (_tab == _tabNotifications) return;
-                  setState(() => _tab = _tabNotifications);
-                },
-              ),
-              const SizedBox(width: 10),
-              FilterChip(
-                label: const Text('私信'),
-                selected: _tab == _tabConversations,
-                onSelected: (_) {
-                  if (_tab == _tabConversations) return;
-                  setState(() => _tab = _tabConversations);
-                },
-              ),
-            ],
+          _MessageTabs(
+            notificationsSelected: _tab == _tabNotifications,
+            onSelectNotifications: () => _selectTab(_tabNotifications),
+            onSelectConversations: () => _selectTab(_tabConversations),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: CoslinkSpace.lg),
           if (_tab == _tabNotifications)
             NotificationsPanel(onOpenTarget: _openTarget)
           else
@@ -140,34 +128,101 @@ class _MessagesScreenState extends State<MessagesScreen> {
   }
 }
 
-class _MessageHero extends StatelessWidget {
-  const _MessageHero();
+/// 通知 / 私信分段切换：深青选中块 + 纸面浅底轨道，替代两枚独立 FilterChip。
+class _MessageTabs extends StatelessWidget {
+  const _MessageTabs({
+    required this.notificationsSelected,
+    required this.onSelectNotifications,
+    required this.onSelectConversations,
+  });
+
+  final bool notificationsSelected;
+  final VoidCallback onSelectNotifications;
+  final VoidCallback onSelectConversations;
 
   @override
   Widget build(BuildContext context) {
-    return const BrandHeroCard(
-      padding: EdgeInsets.all(22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(CoslinkRadius.control),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: Row(
         children: [
-          Text(
-            '消息中心',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFFF1F8ED),
+          Expanded(
+            child: _MessageTab(
+              label: '通知',
+              selected: notificationsSelected,
+              onTap: onSelectNotifications,
             ),
           ),
-          SizedBox(height: 7),
-          Text(
-            '预约与服务通知集中查看，和对方沟通细节的私信也都保留在这里。',
-            style: TextStyle(
-              fontSize: 12.5,
-              height: 1.5,
-              color: Color(0xB8F1F8ED),
+          Expanded(
+            child: _MessageTab(
+              label: '私信',
+              selected: !notificationsSelected,
+              onTap: onSelectConversations,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _MessageTab extends StatelessWidget {
+  const _MessageTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : CoslinkMotion.state;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: SizedBox(
+        height: 48,
+        child: AnimatedContainer(
+          duration: duration,
+          curve: CoslinkMotion.settle,
+          decoration: BoxDecoration(
+            color: selected ? scheme.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(CoslinkRadius.small),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(CoslinkRadius.small),
+              onTap: onTap,
+              child: Center(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: selected
+                        ? scheme.onPrimary
+                        : scheme.onSurfaceVariant,
+                    fontSize: 14.5,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

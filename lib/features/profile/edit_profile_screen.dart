@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/data_image.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/photo_picker.dart';
@@ -104,7 +105,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               borderRadius: BorderRadius.circular(48),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: CoslinkSpace.base),
         ],
         PhotoPicker(label: '选择头像', enabled: enabled, onPicked: _onPicked),
         if (preview != null)
@@ -115,7 +116,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               child: const Text('移除头像'),
             ),
           ),
-        const SizedBox(height: 14),
+        const SizedBox(height: CoslinkSpace.base),
         AppTextField(
           label: '昵称',
           controller: _nameController,
@@ -126,9 +127,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             setState(() {});
           },
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: CoslinkSpace.md),
         AppTextField(
           label: '所在城市',
+          hintText: '填写所在城市，可用于同城服务筛选',
           controller: _cityController,
           enabled: enabled,
           maxLength: 60,
@@ -136,7 +138,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             auth.dismissMessage();
           },
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: CoslinkSpace.md),
         AppTextField(
           label: '个人简介',
           controller: _bioController,
@@ -147,36 +149,36 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             auth.dismissMessage();
           },
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: CoslinkSpace.md),
         Text(
           '个人资料不会自动公开到创作者主页。',
           style: TextStyle(
             color: scheme.onSurfaceVariant,
             fontSize: 12.5,
-            height: 1.45,
+            height: 1.5,
           ),
         ),
         if (state.error != null) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: CoslinkSpace.md),
           Text(
             state.error!,
-            style: TextStyle(color: scheme.error, fontSize: 13, height: 1.4),
+            style: TextStyle(color: scheme.error, fontSize: 13, height: 1.45),
           ),
         ],
         if (state.notice != null) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: CoslinkSpace.md),
           Text(
             state.notice!,
-            style: TextStyle(color: scheme.primary, fontSize: 13, height: 1.4),
+            style: TextStyle(color: scheme.primary, fontSize: 13, height: 1.45),
           ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: CoslinkSpace.base),
         FilledButton(
           onPressed: enabled && name.isNotEmpty ? _save : null,
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(CoslinkRadius.control),
             ),
           ),
           child: Text(enabled ? '保存资料' : '保存中…'),

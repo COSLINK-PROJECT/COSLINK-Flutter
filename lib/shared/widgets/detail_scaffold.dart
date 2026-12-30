@@ -24,12 +24,22 @@ class DetailScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final list = ListView(
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: BouncingScrollPhysics(),
+    final list = Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          padding: const EdgeInsets.fromLTRB(
+            CoslinkSpace.base,
+            CoslinkSpace.sm,
+            CoslinkSpace.base,
+            CoslinkSpace.xxl,
+          ),
+          children: children,
+        ),
       ),
-      padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
-      children: children,
     );
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -47,8 +57,8 @@ class DetailScaffold extends StatelessWidget {
             onPressed: () => Navigator.of(context).maybePop(),
             icon: const Icon(Icons.arrow_back_rounded, size: 21),
             style: IconButton.styleFrom(
-              backgroundColor: scheme.surface,
               foregroundColor: scheme.onSurface,
+              backgroundColor: scheme.surface,
               side: BorderSide(color: scheme.outline),
             ),
           ),
@@ -58,7 +68,8 @@ class DetailScaffold extends StatelessWidget {
           style: TextStyle(
             color: scheme.onSurface,
             fontSize: 17,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
           ),
         ),
         actions: actions,
@@ -99,15 +110,26 @@ class CoslinkPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final list = ListView(
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: BouncingScrollPhysics(),
+    final list = Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          padding: const EdgeInsets.fromLTRB(
+            CoslinkSpace.base,
+            CoslinkSpace.lg,
+            CoslinkSpace.base,
+            126,
+          ),
+          children: [
+            PageHeading(title: title, subtitle: subtitle, trailing: trailing),
+            const SizedBox(height: CoslinkSpace.xl),
+            ...children,
+          ],
+        ),
       ),
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 126),
-      children: [
-        PageHeading(title: title, subtitle: subtitle, trailing: trailing),
-        ...children,
-      ],
     );
     return SafeArea(
       bottom: false,
@@ -123,12 +145,12 @@ class CoslinkPage extends StatelessWidget {
   }
 }
 
-/// 深绿色品牌 Hero 卡片容器（亮/暗主题通用）。
+/// 品牌 Hero 卡片容器（亮/暗主题通用）：单色墨青纸面，不再使用渐变。
 class BrandHeroCard extends StatelessWidget {
   const BrandHeroCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(20),
+    this.padding = const EdgeInsets.all(CoslinkSpace.lg),
   });
 
   final Widget child;
@@ -136,29 +158,24 @@ class BrandHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final background = dark ? CoslinkColors.darkSurfaceSoft : CoslinkColors.primaryDeep;
+    final foreground = dark ? CoslinkColors.darkInk : CoslinkColors.onAccent;
     return Container(
       width: double.infinity,
       clipBehavior: Clip.antiAlias,
       padding: padding,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2D5C54), Color(0xFF173F37)],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: CoslinkColors.primaryDeep.withAlpha(34),
-            blurRadius: 22,
-            spreadRadius: -6,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        color: background,
+        borderRadius: BorderRadius.circular(CoslinkRadius.card),
       ),
       child: DefaultTextStyle.merge(
-        style: const TextStyle(color: Color(0xFFF1F8ED)),
-        child: child,
+        style: TextStyle(color: foreground, height: 1.5),
+        child: IconTheme.merge(
+          data: IconThemeData(color: foreground),
+          child: child,
+        ),
       ),
     );
   }

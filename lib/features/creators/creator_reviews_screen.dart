@@ -4,6 +4,7 @@ import '../../core/api/api_client.dart';
 import '../../core/models/creator_models.dart';
 import '../../core/repositories/creator_repository.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/state_views.dart';
 import '../services/rating.dart';
@@ -83,52 +84,48 @@ class _CreatorReviewsScreenState extends State<CreatorReviewsScreen> {
             message: '客户在预约完成后可以评价你的服务，公开评价会计入评分。',
           )
         else ...[
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: scheme.outline),
-            ),
-            child: Row(
-              children: [
-                Text(
-                  data.average?.toStringAsFixed(1) ?? '—',
-                  style: TextStyle(
-                    color: scheme.onSurface,
-                    fontSize: 34,
-                    fontWeight: FontWeight.w900,
-                    height: 1,
-                  ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                data.average?.toStringAsFixed(1) ?? '—',
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 36,
+                  fontWeight: FontWeight.w700,
+                  height: 1,
+                  letterSpacing: -1,
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      RatingStars(rating: data.average, size: 19),
-                      const SizedBox(height: 6),
-                      Text(
-                        '公开评价 ${data.count} 条  ·  全部 ${data.total} 条',
-                        style: TextStyle(
-                          color: scheme.onSurfaceVariant,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+              ),
+              const SizedBox(width: CoslinkSpace.base),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    RatingStars(rating: data.average, size: 17),
+                    const SizedBox(height: 6),
+                    Text(
+                      '公开评价 ${data.count} 条  ·  全部 ${data.total} 条',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.4,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 14),
-          for (final review in data.items)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _CreatorReviewTile(review: review),
-            ),
+          const SizedBox(height: CoslinkSpace.base),
+          Divider(height: 1, color: scheme.outline),
+          const SizedBox(height: CoslinkSpace.xs),
+          for (var index = 0; index < data.items.length; index++) ...[
+            if (index > 0)
+              Divider(height: 1, thickness: 1, color: scheme.outline),
+            _CreatorReviewTile(review: data.items[index]),
+          ],
           if (_loading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
@@ -178,14 +175,8 @@ class _CreatorReviewTile extends StatelessWidget {
     final date = review.createdAt.length >= 10
         ? review.createdAt.substring(0, 10)
         : review.createdAt;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: scheme.outline),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: CoslinkSpace.base),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -198,9 +189,10 @@ class _CreatorReviewTile extends StatelessWidget {
                       : review.serviceTitle,
                   style: TextStyle(
                     color: scheme.onSurface,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                    height: 1.35,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    height: 1.4,
+                    letterSpacing: -0.1,
                   ),
                 ),
               ),
@@ -208,14 +200,14 @@ class _CreatorReviewTile extends StatelessWidget {
               Text(
                 hidden ? '已隐藏' : '公开',
                 style: TextStyle(
-                  color: hidden ? scheme.error : scheme.primary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
+                  color: hidden ? scheme.error : scheme.onSurfaceVariant,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: CoslinkSpace.sm),
           Row(
             children: [
               RatingStars(rating: review.rating.toDouble(), size: 15),

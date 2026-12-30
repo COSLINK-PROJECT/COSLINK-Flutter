@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/service_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/data_image.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/photo_picker.dart';
@@ -73,9 +74,20 @@ class _GalleryState extends State<GalleryScreen> {
     title: '作品案例',
     onRefresh: load,
     children: [
-      Text(widget.service.title, style: Theme.of(context).textTheme.titleLarge),
-      const SizedBox(height: 12),
-      const Text('审核通过后，这些图片将在服务详情公开。请勿上传证件或私人认证材料。'),
+      Text(
+        widget.service.title,
+        style: Theme.of(context).textTheme.titleLarge
+            ?.copyWith(letterSpacing: -0.2),
+      ),
+      const SizedBox(height: CoslinkSpace.sm),
+      Text(
+        '审核通过后，这些图片将在服务详情公开。请勿上传证件或私人认证材料。',
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          fontSize: 13,
+          height: 1.55,
+        ),
+      ),
       if (busy) const LinearProgressIndicator(),
       if (error != null) ...[
         Text(
@@ -98,7 +110,11 @@ class _GalleryState extends State<GalleryScreen> {
           ),
         for (final photo in photos!) ...[
           const SizedBox(height: 12),
-          RemoteOrDataImage(source: photo.image, fit: BoxFit.contain),
+          RemoteOrDataImage(
+            source: photo.image,
+            borderRadius: CoslinkRadius.mediaAll,
+            fit: BoxFit.contain,
+          ),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(

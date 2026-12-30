@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/creator_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/json_utils.dart';
 import '../../shared/widgets/detail_scaffold.dart';
@@ -13,7 +14,7 @@ import '../messages/message_repository.dart';
 import '../services/service_detail_screen.dart';
 import 'follow_repository.dart';
 
-/// 公开创作者主页：深绿 Hero、服务卡、关于我与 TA 的服务，对齐 Android `PublicCreatorScreen`。
+/// 公开创作者主页：墨青页头、服务、关于我与 TA 的服务，对齐 Android `PublicCreatorScreen`。
 class PublicCreatorScreen extends StatefulWidget {
   const PublicCreatorScreen({super.key, required this.creatorId});
 
@@ -198,10 +199,10 @@ class _PublicCreatorScreenState extends State<PublicCreatorScreen> {
     );
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(CoslinkSpace.base),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: CoslinkRadius.cardAll,
         border: Border.all(color: scheme.outline),
       ),
       child: Column(
@@ -217,8 +218,8 @@ class _PublicCreatorScreenState extends State<PublicCreatorScreen> {
                     onPressed: _followBusy ? null : _toggleFollow,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(46),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: CoslinkRadius.controlAll,
                       ),
                     ),
                     child: Text(
@@ -232,8 +233,8 @@ class _PublicCreatorScreenState extends State<PublicCreatorScreen> {
                     onPressed: _messageBusy ? null : _messageCreator,
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(46),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: CoslinkRadius.controlAll,
                       ),
                     ),
                     child: Text(_messageBusy ? '正在打开…' : '私信 TA'),
@@ -287,10 +288,10 @@ class _PublicCreatorScreenState extends State<PublicCreatorScreen> {
     if (_error != null) {
       children.add(
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(CoslinkSpace.lg),
           decoration: BoxDecoration(
             color: scheme.surface,
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: CoslinkRadius.cardAll,
             border: Border.all(color: scheme.outline),
           ),
           child: Column(
@@ -314,61 +315,86 @@ class _PublicCreatorScreenState extends State<PublicCreatorScreen> {
     } else if (_loading || creator == null) {
       children.add(const LinearProgressIndicator());
     } else {
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      final heroForeground = dark
+          ? CoslinkColors.darkInk
+          : CoslinkColors.onAccent;
+      final heroSecondary = heroForeground.withAlpha(198);
       children.add(
         BrandHeroCard(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(CoslinkSpace.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '已认证  ·  ${creator.role}',
-                style: const TextStyle(
-                  color: Color(0xFFBFDCCB),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
+              Row(
+                children: [
+                  Container(
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: heroSecondary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '已认证  ·  ${creator.role}',
+                    style: TextStyle(
+                      color: heroSecondary,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: CoslinkSpace.md),
               Text(
                 creator.name,
-                style: const TextStyle(
-                  color: Color(0xFFF6FBF3),
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  height: 1.15,
+                style: TextStyle(
+                  color: heroForeground,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700,
+                  height: 1.16,
+                  letterSpacing: -0.4,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: CoslinkSpace.md),
               Text(
                 '服务城市 · ${creator.city}',
-                style: const TextStyle(
-                  color: Color(0xFFD7E7DB),
-                  fontSize: 13.5,
+                style: TextStyle(
+                  color: heroSecondary,
+                  fontSize: 13,
                   height: 1.4,
                 ),
               ),
               if (creator.personalCity.trim().isNotEmpty) ...[
-                const SizedBox(height: 4),
+                const SizedBox(height: CoslinkSpace.xs),
                 Text(
                   '所在城市 · ${creator.personalCity}',
-                  style: const TextStyle(
-                    color: Color(0xFFD7E7DB),
-                    fontSize: 13,
+                  style: TextStyle(
+                    color: heroSecondary,
+                    fontSize: 12.5,
                     height: 1.4,
                   ),
                 ),
               ],
-              const SizedBox(height: 10),
+              const SizedBox(height: CoslinkSpace.md),
               Row(
                 children: [
-                  RatingStars(rating: creator.ratingAverage, size: 16),
+                  RatingStars(rating: creator.ratingAverage, size: 15),
                   const SizedBox(width: 6),
-                  Text(
-                    ratingText(creator.ratingAverage, creator.reviewCount),
-                    style: const TextStyle(
-                      color: Color(0xFFD7E7DB),
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
+                  Expanded(
+                    child: Text(
+                      ratingText(creator.ratingAverage, creator.reviewCount),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: heroSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        height: 1.35,
+                      ),
                     ),
                   ),
                 ],
@@ -378,87 +404,82 @@ class _PublicCreatorScreenState extends State<PublicCreatorScreen> {
         ),
       );
       if (_creatorUserId > 0) {
-        children.add(const SizedBox(height: 14));
+        children.add(const SizedBox(height: CoslinkSpace.md));
         children.add(_buildActions(scheme));
       }
-      children.add(const SizedBox(height: 14));
+      children.add(const SizedBox(height: CoslinkSpace.lg));
       children.add(
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: scheme.outline),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                creator.title.trim().isNotEmpty ? creator.title : creator.role,
-                style: TextStyle(
-                  color: scheme.onSurface,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  height: 1.3,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                creator.quote,
-                style: TextStyle(
-                  color: scheme.primary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
+        Text(
+          creator.title.trim().isNotEmpty ? creator.title : creator.role,
+          style: TextStyle(
+            color: scheme.onSurface,
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
+            height: 1.3,
+            letterSpacing: -0.3,
           ),
         ),
       );
-      children.add(const SizedBox(height: 20));
+      children.add(const SizedBox(height: CoslinkSpace.sm));
+      children.add(
+        Text(
+          creator.quote,
+          style: TextStyle(
+            color: scheme.primary,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+      children.add(const SizedBox(height: CoslinkSpace.lg));
+      children.add(Divider(height: 1, color: scheme.outline));
+      children.add(const SizedBox(height: CoslinkSpace.base));
       children.add(
         Text(
           '关于我',
           style: TextStyle(
             color: scheme.onSurface,
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.1,
           ),
         ),
       );
-      children.add(const SizedBox(height: 8));
+      children.add(const SizedBox(height: CoslinkSpace.sm));
       children.add(
         Text(
           creator.bio.trim().isEmpty ? '这位创作者还没有填写介绍。' : creator.bio,
           style: TextStyle(
             color: scheme.onSurfaceVariant,
-            fontSize: 14,
-            height: 1.6,
+            fontSize: 13.5,
+            height: 1.65,
           ),
         ),
       );
       if (_services.isNotEmpty) {
-        children.add(const SizedBox(height: 20));
+        children.add(const SizedBox(height: CoslinkSpace.lg));
+        children.add(Divider(height: 1, color: scheme.outline));
+        children.add(const SizedBox(height: CoslinkSpace.base));
         children.add(
           Text(
             'TA 的服务',
             style: TextStyle(
               color: scheme.onSurface,
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.1,
             ),
           ),
         );
-        children.add(const SizedBox(height: 10));
-        for (final service in _services) {
+        children.add(const SizedBox(height: CoslinkSpace.xs));
+        for (var index = 0; index < _services.length; index++) {
+          if (index > 0) {
+            children.add(Divider(height: 1, color: scheme.outline));
+          }
           children.add(
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _PublicServiceTile(
-                item: service,
-                onTap: () => _openService(service.id),
-              ),
+            _PublicServiceTile(
+              item: _services[index],
+              onTap: () => _openService(_services[index].id),
             ),
           );
         }
@@ -503,48 +524,45 @@ class _PublicServiceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final title = item.title.trim().isEmpty ? '未命名服务' : item.title;
-    return Material(
-      color: scheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: scheme.outline),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        color: scheme.onSurface,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        height: 1.35,
-                      ),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(CoslinkRadius.small),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: CoslinkSpace.md),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '¥${yuan(item.priceFen)} 起',
-                      style: TextStyle(
-                        color: scheme.primary,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                      ),
+                  ),
+                  const SizedBox(height: CoslinkSpace.xs),
+                  Text(
+                    '¥${yuan(item.priceFen)} 起',
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
-            ],
-          ),
+            ),
+            const SizedBox(width: 10),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: scheme.onSurfaceVariant,
+            ),
+          ],
         ),
       ),
     );

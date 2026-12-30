@@ -71,7 +71,7 @@ class PostMedia extends StatelessWidget {
       );
     }
     final columns = images.length == 2 || images.length == 4 ? 2 : 3;
-    final gap = 6.0;
+    const gap = CoslinkSpace.xs;
     final rows = <Widget>[];
     for (var start = 0; start < images.length; start += columns) {
       final slice = images.sublist(
@@ -84,7 +84,7 @@ class PostMedia extends StatelessWidget {
           child: Row(
             children: [
               for (var i = 0; i < columns; i++) ...[
-                if (i > 0) SizedBox(width: gap),
+                if (i > 0) const SizedBox(width: gap),
                 Expanded(
                   child: i < slice.length
                       ? _MediaTile(
@@ -102,10 +102,10 @@ class PostMedia extends StatelessWidget {
       );
     }
     return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(CoslinkRadius.media),
       child: Container(
-        color: scheme.surfaceContainerHighest.withAlpha(120),
-        padding: const EdgeInsets.all(4),
+        color: scheme.surfaceContainerLow,
+        padding: const EdgeInsets.all(CoslinkSpace.xs),
         child: Column(children: rows),
       ),
     );
@@ -132,7 +132,7 @@ class _MediaTile extends StatelessWidget {
       child: RemoteOrDataImage(
         source: source,
         height: double.infinity,
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(CoslinkRadius.control),
       ),
     );
     if (!detail) return tile;
@@ -166,7 +166,7 @@ class _SingleImage extends StatelessWidget {
     final image = RemoteOrDataImage(
       source: source,
       height: maxHeight,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(CoslinkRadius.media),
     );
     if (!detail) return image;
     final media = CommunityMedia(
@@ -264,7 +264,9 @@ Future<void> _openGallery(
                         ),
                         decoration: BoxDecoration(
                           color: Colors.black.withAlpha(140),
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(
+                            CoslinkRadius.pill,
+                          ),
                         ),
                         child: Text(
                           '${page + 1} / ${images.length} · 左右滑动查看',
@@ -289,7 +291,9 @@ Future<void> _openGallery(
                     ),
                     decoration: BoxDecoration(
                       color: Colors.black.withAlpha(120),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(
+                        CoslinkRadius.control,
+                      ),
                     ),
                     child: Text(
                       '${images.length} 张图片',
@@ -436,7 +440,7 @@ class _PostVideoState extends State<_PostVideo> {
         : 210.0;
     final cover = widget.cover;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(CoslinkRadius.media),
       child: SizedBox(
         width: double.infinity,
         height: height.clamp(160, widget.maxHeight + 120),
@@ -538,7 +542,9 @@ class _PostVideoState extends State<_PostVideo> {
                   ),
                   decoration: BoxDecoration(
                     color: Colors.black.withAlpha(160),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(
+                      CoslinkRadius.control,
+                    ),
                   ),
                   child: Text(
                     _error ?? '视频暂时无法播放',
@@ -556,7 +562,7 @@ class _PostVideoState extends State<_PostVideo> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     border: Border.all(color: scheme.outline),
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(CoslinkRadius.media),
                   ),
                 ),
               ),
@@ -586,7 +592,7 @@ class _Badge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
         color: Colors.black.withAlpha(140),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(CoslinkRadius.control),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

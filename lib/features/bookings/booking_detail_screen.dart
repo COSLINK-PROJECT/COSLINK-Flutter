@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/service_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/json_utils.dart';
 import '../../shared/widgets/detail_scaffold.dart';
@@ -16,8 +17,6 @@ import '../reviews/review_widgets.dart';
 import 'booking_models.dart';
 import 'booking_repository.dart';
 import 'booking_status_badge.dart';
-
-const _heroInk = Color(0xFFF1F8ED);
 
 /// 预约详情：状态机动作（幂等键）、进度时间线、关键时间与站内私信入口。
 class BookingDetailScreen extends StatefulWidget {
@@ -456,7 +455,18 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     final children = <Widget>[];
 
     children.add(
-      BrandHeroCard(
+      Container(
+        padding: const EdgeInsets.fromLTRB(
+          CoslinkSpace.lg,
+          CoslinkSpace.base,
+          CoslinkSpace.lg,
+          CoslinkSpace.lg,
+        ),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: CoslinkRadius.cardAll,
+          border: Border.all(color: scheme.outline),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -466,35 +476,38 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                   child: Text(
                     item.bookingNo,
                     style: textTheme.labelLarge?.copyWith(
-                      color: _heroInk,
+                      color: scheme.primary,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.2,
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: CoslinkSpace.sm),
                 BookingStatusBadge(status: item.status),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: CoslinkSpace.md),
             Text(
               item.serviceTitle,
               style: textTheme.headlineSmall?.copyWith(
-                color: _heroInk,
-                fontWeight: FontWeight.w800,
+                color: scheme.onSurface,
+                fontWeight: FontWeight.w700,
                 height: 1.2,
+                letterSpacing: -0.4,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: CoslinkSpace.sm),
             Text(
               '${item.packageName}  ·  ${item.quote}  ·  ${item.durationMinutes} 分钟',
-              style: textTheme.bodyMedium?.copyWith(color: _heroInk),
+              style: textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: CoslinkSpace.xs),
             Text(
               formatTimeRange(item.bookingStartAt, item.bookingEndAt),
               style: textTheme.titleMedium?.copyWith(
-                color: _heroInk,
+                color: scheme.primary,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -687,14 +700,14 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     }
 
     if (actions.isNotEmpty) {
-      children.add(const SizedBox(height: 18));
+      children.add(const SizedBox(height: CoslinkSpace.lg));
       children.add(
         Text(
           '可执行操作',
-          style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+          style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
         ),
       );
-      children.add(const SizedBox(height: 10));
+      children.add(const SizedBox(height: CoslinkSpace.md));
       children.add(
         Wrap(
           spacing: 10,
@@ -760,31 +773,39 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       children: <Widget>[
         Row(
           children: <Widget>[
-            RatingStars(rating: review.rating.toDouble(), size: 20),
+            ReviewRatingStars(rating: review.rating.toDouble(), size: 20),
             const SizedBox(width: 8),
             Text(
               '${review.rating} 星',
               style: textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
             ),
             const Spacer(),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
                 color: review.hidden
-                    ? scheme.errorContainer.withAlpha(120)
+                    ? scheme.error.withAlpha(
+                        scheme.brightness == Brightness.dark ? 36 : 22,
+                      )
                     : scheme.secondaryContainer,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(CoslinkRadius.pill),
+                border: Border.all(
+                  color: review.hidden
+                      ? scheme.error.withAlpha(70)
+                      : scheme.primary.withAlpha(60),
+                ),
               ),
               child: Text(
                 review.hidden ? '已被平台隐藏' : '已公开展示',
-                style: TextStyle(
+                style: textTheme.labelMedium?.copyWith(
                   color: review.hidden
                       ? scheme.error
                       : scheme.onSecondaryContainer,
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
+                  height: 1.1,
                 ),
               ),
             ),
@@ -921,10 +942,10 @@ class _SectionCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(CoslinkSpace.lg),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: CoslinkRadius.cardAll,
         border: Border.all(color: scheme.outline),
       ),
       child: Column(
@@ -932,9 +953,9 @@ class _SectionCard extends StatelessWidget {
         children: <Widget>[
           Text(
             title,
-            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: CoslinkSpace.md),
           for (var i = 0; i < children.length; i++) ...<Widget>[
             if (i > 0) const SizedBox(height: 10),
             children[i],

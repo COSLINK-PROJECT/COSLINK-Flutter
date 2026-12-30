@@ -209,11 +209,11 @@ class _ExhibitionsScreenState extends State<ExhibitionsScreen> {
       ],
       children: [
         _ExhibitionHero(onSubmit: _openCreate),
-        const SizedBox(height: 16),
+        const SizedBox(height: CoslinkSpace.base),
         _buildCityFilters(scheme),
-        const SizedBox(height: 10),
+        const SizedBox(height: CoslinkSpace.sm),
         _buildTimeFilters(scheme),
-        const SizedBox(height: 16),
+        const SizedBox(height: CoslinkSpace.base),
         if (_error != null)
           ErrorStateCard(
             title: '漫展加载失败',
@@ -229,7 +229,7 @@ class _ExhibitionsScreenState extends State<ExhibitionsScreen> {
             total: _total,
             onRefresh: () => _load(showLoading: false),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: CoslinkSpace.sm),
           if (_items.isEmpty) ...[
             EmptyStateCard(
               icon: Icons.celebration_outlined,
@@ -238,7 +238,7 @@ class _ExhibitionsScreenState extends State<ExhibitionsScreen> {
                   ? '还没有公开展示的漫展。如果你发现了同城活动，欢迎提交审核。'
                   : '换个城市或时间看看，也可以提交你发现的漫展活动。',
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: CoslinkSpace.sm),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -259,7 +259,7 @@ class _ExhibitionsScreenState extends State<ExhibitionsScreen> {
           ] else ...[
             for (final item in _items)
               Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.only(bottom: CoslinkSpace.md),
                 child: ExhibitionCard(
                   key: ValueKey('exhibition-card-${item.id}'),
                   item: item,
@@ -289,7 +289,7 @@ class _ExhibitionsScreenState extends State<ExhibitionsScreen> {
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(46),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15),
+                    borderRadius: CoslinkRadius.controlAll,
                   ),
                 ),
               ),
@@ -363,88 +363,91 @@ class _ExhibitionHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BrandHeroCard(
-      padding: const EdgeInsets.fromLTRB(20, 19, 18, 18),
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(
+        CoslinkSpace.lg,
+        CoslinkSpace.base,
+        CoslinkSpace.lg,
+        CoslinkSpace.lg,
+      ),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: CoslinkRadius.cardAll,
+        border: Border.all(color: scheme.outline),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-            decoration: BoxDecoration(
-              color: Colors.white.withAlpha(24),
-              borderRadius: BorderRadius.circular(99),
-              border: Border.all(color: Colors.white.withAlpha(36)),
-            ),
-            child: const Text(
-              'COSLINK · EXPO',
-              style: TextStyle(
-                color: Color(0xFFD9EDE6),
-                fontSize: 9.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.1,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 3,
+                      decoration: BoxDecoration(
+                        color: scheme.primary,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(height: CoslinkSpace.md),
+                    Text(
+                      '下一场漫展\n和同好见面',
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: 26,
+                        height: 1.16,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.7,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(width: CoslinkSpace.md),
+              Icon(
+                Icons.event_available_outlined,
+                size: 32,
+                color: scheme.primary,
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          const Text(
-            '下一场漫展\n和同好见面',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 24,
-              height: 1.2,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: CoslinkSpace.md),
           Text(
             '同城漫展日历，按城市与时间筛选。平台官方与用户提交的活动都会标注来源，用户提交经审核通过后才公开展示。',
             style: TextStyle(
-              color: Colors.white.withAlpha(190),
-              fontSize: 12,
+              color: scheme.onSurfaceVariant,
+              fontSize: 13,
               height: 1.55,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: CoslinkSpace.base),
           Row(
             children: [
-              Material(
-                color: const Color(0xFFE4F2E1),
-                borderRadius: BorderRadius.circular(14),
-                child: InkWell(
-                  key: const ValueKey('exhibitions-submit'),
-                  onTap: onSubmit,
-                  borderRadius: BorderRadius.circular(14),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.add_rounded,
-                          size: 17,
-                          color: CoslinkColors.primaryDeep,
-                        ),
-                        SizedBox(width: 4),
-                        Text(
-                          '提交漫展',
-                          style: TextStyle(
-                            color: CoslinkColors.primaryDeep,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+              FilledButton.icon(
+                key: const ValueKey('exhibitions-submit'),
+                onPressed: onSubmit,
+                icon: const Icon(Icons.add_rounded, size: 17),
+                label: const Text('提交漫展'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                 ),
               ),
-              const SizedBox(width: 10),
-              Text(
-                '发现活动？提交后由平台审核',
-                style: TextStyle(
-                  color: Colors.white.withAlpha(160),
-                  fontSize: 10.5,
+              const SizedBox(width: CoslinkSpace.md),
+              Expanded(
+                child: Text(
+                  '发现活动？提交后由平台审核',
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 11.5,
+                    height: 1.35,
+                  ),
                 ),
               ),
             ],
@@ -474,14 +477,18 @@ class _CityPill extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Material(
       color: selected ? scheme.primary : scheme.surface,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: const BorderRadius.all(Radius.circular(CoslinkRadius.pill)),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: const BorderRadius.all(
+          Radius.circular(CoslinkRadius.pill),
+        ),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: const BorderRadius.all(
+              Radius.circular(CoslinkRadius.pill),
+            ),
             border: Border.all(
               color: selected ? scheme.primary : scheme.outline,
             ),
@@ -537,14 +544,14 @@ class _TimePill extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Material(
       color: selected ? scheme.secondaryContainer : scheme.surface,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: CoslinkRadius.controlAll,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: CoslinkRadius.controlAll,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: CoslinkRadius.controlAll,
             border: Border.all(
               color: selected ? scheme.primary.withAlpha(80) : scheme.outline,
             ),
@@ -581,7 +588,8 @@ class _SummaryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Row(
       children: [
         Expanded(
@@ -602,7 +610,7 @@ class _SummaryRow extends StatelessWidget {
             foregroundColor: scheme.onSurfaceVariant,
             visualDensity: VisualDensity.compact,
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            textStyle: const TextStyle(fontSize: 11.5),
+            textStyle: theme.textTheme.labelLarge?.copyWith(fontSize: 11.5),
           ),
         ),
       ],
@@ -629,40 +637,39 @@ class _ExhibitionSkeleton extends StatelessWidget {
       children: [
         for (var i = 0; i < 2; i++)
           Container(
-            margin: const EdgeInsets.only(bottom: 12),
+            margin: const EdgeInsets.only(bottom: CoslinkSpace.md),
+            padding: const EdgeInsets.all(CoslinkSpace.sm),
             decoration: BoxDecoration(
               color: scheme.surface,
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: CoslinkRadius.cardAll,
               border: Border.all(color: scheme.outline),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  height: 140,
+                  height: 132,
                   decoration: BoxDecoration(
                     color: fill,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(23),
-                    ),
+                    borderRadius: CoslinkRadius.mediaAll,
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.all(15),
+                  padding: const EdgeInsets.fromLTRB(6, 12, 6, 6),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       box(15, width: 230),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: CoslinkSpace.md),
                       box(11, width: 160),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: CoslinkSpace.sm),
                       box(11, width: 190),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: CoslinkSpace.base),
                       Row(
                         children: [
-                          box(18, width: 54, radius: 99),
-                          const SizedBox(width: 8),
-                          box(18, width: 72, radius: 99),
+                          box(18, width: 54, radius: CoslinkRadius.pill),
+                          const SizedBox(width: CoslinkSpace.sm),
+                          box(18, width: 72, radius: CoslinkRadius.pill),
                         ],
                       ),
                     ],

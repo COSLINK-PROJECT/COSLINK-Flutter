@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/service_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/state_views.dart';
@@ -21,14 +22,8 @@ class ServiceReviewTile extends StatelessWidget {
     final date = review.createdAt.length >= 10
         ? review.createdAt.substring(0, 10)
         : review.createdAt;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: scheme.outline),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: CoslinkSpace.base),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -41,8 +36,8 @@ class ServiceReviewTile extends StatelessWidget {
                       : review.authorNickname,
                   style: TextStyle(
                     color: scheme.onSurface,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -52,7 +47,7 @@ class ServiceReviewTile extends StatelessWidget {
                   style: TextStyle(
                     color: scheme.primary,
                     fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
             ],
@@ -167,9 +162,10 @@ class _ServiceReviewsScreenState extends State<ServiceReviewsScreen> {
           widget.serviceTitle,
           style: TextStyle(
             color: scheme.onSurface,
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            height: 1.35,
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
+            height: 1.3,
+            letterSpacing: -0.3,
           ),
         ),
         const SizedBox(height: 12),
@@ -187,52 +183,47 @@ class _ServiceReviewsScreenState extends State<ServiceReviewsScreen> {
             message: '完成服务后，客户可以在预约详情里留下评价。',
           )
         else ...[
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: scheme.outline),
-            ),
-            child: Row(
-              children: [
-                Text(
-                  data.average?.toStringAsFixed(1) ?? '—',
-                  style: TextStyle(
-                    color: scheme.onSurface,
-                    fontSize: 34,
-                    fontWeight: FontWeight.w900,
-                    height: 1,
-                  ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                data.average?.toStringAsFixed(1) ?? '—',
+                style: TextStyle(
+                  color: scheme.onSurface,
+                  fontSize: 36,
+                  fontWeight: FontWeight.w700,
+                  height: 1,
+                  letterSpacing: -1,
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      RatingStars(rating: data.average, size: 19),
-                      const SizedBox(height: 6),
-                      Text(
-                        '共 ${data.count} 条评价',
-                        style: TextStyle(
-                          color: scheme.onSurfaceVariant,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+              ),
+              const SizedBox(width: CoslinkSpace.base),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    RatingStars(rating: data.average, size: 17),
+                    const SizedBox(height: 6),
+                    Text(
+                      '共 ${data.count} 条评价',
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 14),
-          for (final review in data.items)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: ServiceReviewTile(review: review),
-            ),
+          const SizedBox(height: CoslinkSpace.base),
+          Divider(height: 1, color: scheme.outline),
+          const SizedBox(height: CoslinkSpace.xs),
+          for (var index = 0; index < data.items.length; index++) ...[
+            if (index > 0)
+              Divider(height: 1, thickness: 1, color: scheme.outline),
+            ServiceReviewTile(review: data.items[index]),
+          ],
           if (_loading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),

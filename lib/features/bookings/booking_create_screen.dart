@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/service_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../auth/auth_form.dart';
@@ -12,8 +13,6 @@ import 'booking_detail_screen.dart';
 import 'booking_models.dart';
 import 'booking_repository.dart';
 import 'schedule_repository.dart';
-
-const _heroInk = Color(0xFFF1F8ED);
 
 /// 创建预约：选择套餐与公开可约档期、填写联系人信息并幂等提交。
 class BookingCreateScreen extends StatefulWidget {
@@ -357,36 +356,59 @@ class _BookingCreateScreenState extends State<BookingCreateScreen> {
     final children = <Widget>[];
 
     children.add(
-      BrandHeroCard(
+      Container(
+        padding: const EdgeInsets.fromLTRB(
+          CoslinkSpace.lg,
+          CoslinkSpace.base,
+          CoslinkSpace.lg,
+          CoslinkSpace.lg,
+        ),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: CoslinkRadius.cardAll,
+          border: Border.all(color: scheme.outline),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
+            Container(
+              width: 26,
+              height: 3,
+              decoration: BoxDecoration(
+                color: scheme.primary,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: CoslinkSpace.md),
             Text(
               '${item.categoryName}  ·  ${serviceModeLabel(item.serviceMode)}',
               style: textTheme.labelLarge?.copyWith(
-                color: _heroInk,
+                color: scheme.primary,
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: CoslinkSpace.sm),
             Text(
               item.title,
               style: textTheme.headlineSmall?.copyWith(
-                color: _heroInk,
-                fontWeight: FontWeight.w800,
+                color: scheme.onSurface,
+                fontWeight: FontWeight.w700,
                 height: 1.2,
+                letterSpacing: -0.4,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: CoslinkSpace.sm),
             Text(
               '${item.displayName}  ·  ${item.city}',
-              style: textTheme.bodyMedium?.copyWith(color: _heroInk),
+              style: textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: CoslinkSpace.xs),
             Text(
               item.quote,
               style: textTheme.titleLarge?.copyWith(
-                color: _heroInk,
+                color: scheme.primary,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -406,15 +428,15 @@ class _BookingCreateScreenState extends State<BookingCreateScreen> {
       );
     }
 
-    children.add(const SizedBox(height: 18));
+    children.add(const SizedBox(height: CoslinkSpace.xl));
     children.add(
       Text(
         '选择套餐',
-        style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+        style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
       ),
     );
     if (item.packages.isEmpty) {
-      children.add(const SizedBox(height: 8));
+      children.add(const SizedBox(height: CoslinkSpace.sm));
       children.add(
         Text(
           '该服务暂未配置可预约套餐。',
@@ -466,7 +488,7 @@ class _BookingCreateScreenState extends State<BookingCreateScreen> {
       );
     }
 
-    children.add(const SizedBox(height: 18));
+    children.add(const SizedBox(height: CoslinkSpace.xl));
     children.add(
       Row(
         children: <Widget>[
@@ -474,7 +496,7 @@ class _BookingCreateScreenState extends State<BookingCreateScreen> {
             child: Text(
               '选择档期',
               style: textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -555,14 +577,14 @@ class _BookingCreateScreenState extends State<BookingCreateScreen> {
       );
     }
 
-    children.add(const SizedBox(height: 18));
+    children.add(const SizedBox(height: CoslinkSpace.xl));
     children.add(
       Text(
         '联系人信息',
-        style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+        style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
       ),
     );
-    children.add(const SizedBox(height: 10));
+    children.add(const SizedBox(height: CoslinkSpace.md));
     children.add(
       AppTextField(
         label: '联系人姓名',
@@ -647,12 +669,18 @@ class _SelectableCard extends StatelessWidget {
       color: selected ? scheme.secondaryContainer : scheme.surface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: selected ? scheme.primary : scheme.outline),
+        borderRadius: CoslinkRadius.cardAll,
+        side: BorderSide(
+          color: selected ? scheme.primary : scheme.outline,
+          width: selected ? 1.4 : 1,
+        ),
       ),
       child: InkWell(
         onTap: enabled ? onTap : null,
-        child: Padding(padding: const EdgeInsets.all(16), child: child),
+        child: Padding(
+          padding: const EdgeInsets.all(CoslinkSpace.base),
+          child: child,
+        ),
       ),
     );
   }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/service_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../auth/auth_form.dart';
@@ -12,7 +13,6 @@ import '../services/service_owner_repository.dart';
 import 'booking_models.dart';
 import 'schedule_repository.dart';
 
-const _heroInk = Color(0xFFF1F8ED);
 const _invalidRangeMessage = '请输入有效日期（yyyy-MM-dd）、时间（HH:mm）和 15–1440 分钟时长';
 const _pastStartMessage = '开始时间不能早于当前时间';
 
@@ -317,22 +317,43 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final children = <Widget>[];
 
     children.add(
-      BrandHeroCard(
+      Container(
+        padding: const EdgeInsets.fromLTRB(
+          CoslinkSpace.lg,
+          CoslinkSpace.base,
+          CoslinkSpace.lg,
+          CoslinkSpace.lg,
+        ),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: CoslinkRadius.cardAll,
+          border: Border.all(color: scheme.outline),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              '让客户挑选可预约时间',
-              style: textTheme.titleLarge?.copyWith(
-                color: _heroInk,
-                fontWeight: FontWeight.w800,
+            Container(
+              width: 26,
+              height: 3,
+              decoration: BoxDecoration(
+                color: scheme.primary,
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: CoslinkSpace.md),
+            Text(
+              '让客户挑选可预约时间',
+              style: textTheme.headlineSmall?.copyWith(
+                color: scheme.onSurface,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+              ),
+            ),
+            const SizedBox(height: CoslinkSpace.sm),
             Text(
               '档期默认对所有已发布服务开放，也可只绑定一个服务。已产生预约的档期不能删除。',
               style: textTheme.bodySmall?.copyWith(
-                color: _heroInk.withAlpha(230),
+                color: scheme.onSurfaceVariant,
                 height: 1.5,
               ),
             ),
@@ -365,7 +386,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       );
     }
 
-    children.add(const SizedBox(height: 16));
+    children.add(const SizedBox(height: CoslinkSpace.base));
     children.add(
       Row(
         children: <Widget>[
@@ -373,7 +394,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             child: Text(
               '已发布档期',
               style: textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -450,7 +471,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: CoslinkRadius.cardAll,
         border: Border.all(color: scheme.outline),
       ),
       child: Column(
@@ -458,9 +479,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         children: <Widget>[
           Text(
             '新建档期',
-            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: CoslinkSpace.md),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -549,7 +570,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             spacing: 8,
             runSpacing: 8,
             children: <Widget>[
-              FilterChip(
+              ChoiceChip(
                 label: const Text('通用档期'),
                 selected: _serviceId == 0,
                 onSelected: _busy
@@ -557,7 +578,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     : (_) => setState(() => _serviceId = 0),
               ),
               for (final service in _services)
-                FilterChip(
+                ChoiceChip(
                   label: Text(service.title),
                   selected: _serviceId == service.id,
                   onSelected: _busy
@@ -623,7 +644,7 @@ class _ScheduleCard extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: CoslinkRadius.cardAll,
         border: Border.all(color: scheme.outline),
       ),
       child: Column(
@@ -643,13 +664,18 @@ class _ScheduleCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
-                  vertical: 4,
+                  vertical: 5,
                 ),
                 decoration: BoxDecoration(
                   color: booked
                       ? scheme.secondaryContainer
                       : scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(50),
+                  borderRadius: BorderRadius.circular(CoslinkRadius.pill),
+                  border: Border.all(
+                    color: booked
+                        ? scheme.primary.withAlpha(60)
+                        : scheme.outline,
+                  ),
                 ),
                 child: Text(
                   booked ? '已预约' : '可预约',
@@ -657,6 +683,8 @@ class _ScheduleCard extends StatelessWidget {
                     color: booked
                         ? scheme.onSecondaryContainer
                         : scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                    height: 1.1,
                   ),
                 ),
               ),

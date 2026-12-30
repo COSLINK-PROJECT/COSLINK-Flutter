@@ -2,8 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/models/account_session.dart';
-import '../../core/utils/format.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
+import '../../core/utils/format.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../auth/auth_form.dart';
 
@@ -229,13 +230,18 @@ class _SettingsScreenState extends State<_AccountSettings> {
   Widget build(BuildContext context) {
     final state = context.auth.state;
     final scheme = Theme.of(context).colorScheme;
-    const heading = TextStyle(fontSize: 16, fontWeight: FontWeight.w800);
+    final heading = TextStyle(
+      color: scheme.onSurface,
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.1,
+    );
     final note = TextStyle(
       color: scheme.onSurfaceVariant,
       fontSize: 12.5,
-      height: 1.45,
+      height: 1.55,
     );
-    final error = TextStyle(color: scheme.error, fontSize: 13);
+    final error = TextStyle(color: scheme.error, fontSize: 13, height: 1.45);
     final enabled = !state.busy && !_submitting;
     final oldPassword = _oldController.text;
     final nextPassword = _nextController.text;
@@ -254,14 +260,29 @@ class _SettingsScreenState extends State<_AccountSettings> {
       onRefresh: _refresh,
       children: [
         Text(
-          '外观',
+          '当前账号',
           style: TextStyle(
-            color: scheme.onSurface,
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
+            color: scheme.onSurfaceVariant,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.3,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 5),
+        Text(
+          state.user?.accountLabel ?? '',
+          style: TextStyle(
+            color: scheme.onSurface,
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.1,
+          ),
+        ),
+        const SizedBox(height: CoslinkSpace.lg),
+        const Divider(height: 1),
+        const SizedBox(height: CoslinkSpace.lg),
+        Text('外观', style: heading),
+        const SizedBox(height: CoslinkSpace.md),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -274,36 +295,55 @@ class _SettingsScreenState extends State<_AccountSettings> {
               ),
           ],
         ),
-        const SizedBox(height: 16),
-        const Divider(),
-        const SizedBox(height: 16),
-        Text(
-          state.user?.accountLabel ?? '',
-          style: TextStyle(
-            color: scheme.onSurface,
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 12),
-        const Text('隐私设置', style: heading),
-        if (_loadingPrivacy) const LinearProgressIndicator(),
-        if (_privacyError != null) Text(_privacyError!, style: error),
+        const SizedBox(height: CoslinkSpace.xl),
+        const Divider(height: 1),
+        const SizedBox(height: CoslinkSpace.lg),
+        Text('隐私设置', style: heading),
+        if (_loadingPrivacy) ...[
+          const SizedBox(height: CoslinkSpace.md),
+          const LinearProgressIndicator(),
+        ],
+        if (_privacyError != null) ...[
+          const SizedBox(height: CoslinkSpace.sm),
+          Text(_privacyError!, style: error),
+        ],
         if (_privacy == null && !_loadingPrivacy)
-          TextButton(onPressed: _updatePrivacy, child: const Text('重新加载隐私设置')),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: _updatePrivacy,
+              child: const Text('重新加载隐私设置'),
+            ),
+          ),
         if (_privacy != null) ...[
+          const SizedBox(height: CoslinkSpace.xs),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('允许他人向我发起新私信'),
+            title: Text(
+              '允许他人向我发起新私信',
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
             subtitle: Text('已有会话和预约联系不受影响。', style: note),
             value: _privacy!.allowMessages,
             onChanged: enabled && !_loadingPrivacy
                 ? (v) => _updatePrivacy(messages: v)
                 : null,
           ),
+          const Divider(height: 1),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('在创作者主页公开个人城市'),
+            title: Text(
+              '在创作者主页公开个人城市',
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
             subtitle: Text('服务城市始终公开。', style: note),
             value: _privacy!.showCity,
             onChanged: enabled && !_loadingPrivacy
@@ -311,81 +351,109 @@ class _SettingsScreenState extends State<_AccountSettings> {
                 : null,
           ),
         ],
-        const SizedBox(height: 16),
-        const Text('登录设备', style: heading),
-        if (_loadingDevices) const LinearProgressIndicator(),
+        const SizedBox(height: CoslinkSpace.xl),
+        const Divider(height: 1),
+        const SizedBox(height: CoslinkSpace.lg),
+        Text('登录设备', style: heading),
+        if (_loadingDevices) ...[
+          const SizedBox(height: CoslinkSpace.md),
+          const LinearProgressIndicator(),
+        ],
         if (_deviceError != null) ...[
+          const SizedBox(height: CoslinkSpace.sm),
           Text(_deviceError!, style: error),
-          TextButton(
-            onPressed: enabled ? _loadDevices : null,
-            child: const Text('重新加载设备'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: enabled ? _loadDevices : null,
+              child: const Text('重新加载设备'),
+            ),
           ),
         ],
-        if (_devices?.isEmpty == true) const Text('暂无登录设备'),
+        if (_devices?.isEmpty == true) ...[
+          const SizedBox(height: CoslinkSpace.md),
+          Text('暂无登录设备', style: note),
+        ],
         for (final d in _devices ?? const <AccountSession>[]) ...[
+          const SizedBox(height: CoslinkSpace.md),
           Row(
             children: [
               Expanded(
                 child: Text(
                   d.deviceName,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               if (d.current)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Text('当前设备', style: TextStyle(color: scheme.primary)),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(CoslinkRadius.pill),
+                  ),
+                  child: Text(
+                    '当前设备',
+                    style: TextStyle(
+                      color: scheme.onSecondaryContainer,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 )
               else
                 TextButton(
                   onPressed: enabled && !_loadingDevices
                       ? () => _logoutDevices(d)
                       : null,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   child: const Text('撤销登录'),
                 ),
             ],
           ),
+          const SizedBox(height: 6),
           Text(
             "${d.platformLabel} · IP ${d.ip.isEmpty ? '—' : d.ip}\n最近活跃 ${d.activeTime}\n登录 ${d.loginTime} · 到期 ${formatDateTime(d.expiresAt)}",
             style: note,
           ),
-          const SizedBox(height: 10),
-          const Divider(),
+          const SizedBox(height: CoslinkSpace.md),
+          const Divider(height: 1),
         ],
-        const SizedBox(height: 10),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton(
-            onPressed: enabled && !_loadingDevices ? _logoutDevices : null,
-            child: const Text('退出其他设备'),
+        const SizedBox(height: CoslinkSpace.base),
+        OutlinedButton(
+          onPressed: enabled && !_loadingDevices ? _logoutDevices : null,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(CoslinkRadius.control),
+            ),
           ),
+          child: const Text('退出其他设备'),
         ),
         if (state.notice != null) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: CoslinkSpace.md),
           Text(
             state.notice!,
-            style: TextStyle(color: scheme.primary, fontSize: 13),
+            style: TextStyle(color: scheme.primary, fontSize: 13, height: 1.45),
           ),
         ],
-        const SizedBox(height: 22),
-        Text(
-          '修改密码',
-          style: TextStyle(
-            color: scheme.onSurface,
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '新密码需 10–72 字节。修改后所有设备均须重新登录。',
-          style: TextStyle(
-            color: scheme.onSurfaceVariant,
-            fontSize: 12.5,
-            height: 1.45,
-          ),
-        ),
-        const SizedBox(height: 12),
+        const SizedBox(height: CoslinkSpace.xl),
+        const Divider(height: 1),
+        const SizedBox(height: CoslinkSpace.lg),
+        Text('修改密码', style: heading),
+        const SizedBox(height: CoslinkSpace.sm),
+        Text('新密码需 10–72 字节。修改后所有设备均须重新登录。', style: note),
+        const SizedBox(height: CoslinkSpace.md),
         AppTextField(
           label: '原密码',
           controller: _oldController,
@@ -393,7 +461,7 @@ class _SettingsScreenState extends State<_AccountSettings> {
           obscureText: true,
           onChanged: (_) => setState(() {}),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: CoslinkSpace.md),
         AppTextField(
           label: '新密码',
           controller: _nextController,
@@ -401,7 +469,7 @@ class _SettingsScreenState extends State<_AccountSettings> {
           obscureText: true,
           onChanged: (_) => setState(() {}),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: CoslinkSpace.md),
         AppTextField(
           label: '确认新密码',
           controller: _confirmController,
@@ -410,7 +478,7 @@ class _SettingsScreenState extends State<_AccountSettings> {
           onChanged: (_) => setState(() {}),
         ),
         if (mismatch) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: CoslinkSpace.sm),
           Text(
             '两次密码不一致',
             style: TextStyle(color: scheme.error, fontSize: 12.5),
@@ -419,30 +487,27 @@ class _SettingsScreenState extends State<_AccountSettings> {
         if (state.error != null &&
             !_closing &&
             state.error != _deviceError) ...[
-          const SizedBox(height: 10),
-          Text(
-            state.error!,
-            style: TextStyle(color: scheme.error, fontSize: 13),
-          ),
+          const SizedBox(height: CoslinkSpace.md),
+          Text(state.error!, style: error),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: CoslinkSpace.base),
         FilledButton(
           onPressed: canChangePassword ? _submit : null,
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(CoslinkRadius.control),
             ),
           ),
           child: const Text('确认修改密码'),
         ),
-        const SizedBox(height: 24),
-        const Divider(),
-        const SizedBox(height: 20),
+        const SizedBox(height: CoslinkSpace.xl),
+        const Divider(height: 1),
+        const SizedBox(height: CoslinkSpace.lg),
         Text('注销账号', style: heading.copyWith(color: scheme.error)),
-        const SizedBox(height: 8),
+        const SizedBox(height: CoslinkSpace.sm),
         Text('注销不可恢复。请输入当前密码，再确认注销。', style: note),
-        const SizedBox(height: 12),
+        const SizedBox(height: CoslinkSpace.md),
         AppTextField(
           key: const ValueKey('deactivate-password'),
           label: '当前密码',
@@ -451,12 +516,18 @@ class _SettingsScreenState extends State<_AccountSettings> {
           obscureText: true,
           onChanged: (_) => setState(() {}),
         ),
-        if (_closing && state.error != null) Text(state.error!, style: error),
-        const SizedBox(height: 12),
+        if (_closing && state.error != null) ...[
+          const SizedBox(height: CoslinkSpace.sm),
+          Text(state.error!, style: error),
+        ],
+        const SizedBox(height: CoslinkSpace.md),
         OutlinedButton(
           style: OutlinedButton.styleFrom(
             foregroundColor: scheme.error,
             minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(CoslinkRadius.control),
+            ),
           ),
           onPressed: enabled && _deactivatePassword.text.isNotEmpty
               ? () => _submit(closeAccount: true)

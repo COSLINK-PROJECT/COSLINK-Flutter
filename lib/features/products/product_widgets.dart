@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/state/app_scope.dart';
 import '../../core/models/product_models.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/data_image.dart';
 import '../../shared/widgets/state_views.dart';
 import '../auth/auth_form.dart';
@@ -52,14 +53,18 @@ class ProductCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     if (source != null) {
-      return RemoteOrDataImage(source: source, height: height);
+      return RemoteOrDataImage(
+        source: source,
+        height: height,
+        borderRadius: CoslinkRadius.mediaAll,
+      );
     }
     return Container(
       height: height,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: CoslinkRadius.mediaAll,
       ),
       child: Icon(
         Icons.image_outlined,
@@ -80,7 +85,7 @@ class ProductPanel extends StatelessWidget {
     return Material(
       color: scheme.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: CoslinkRadius.cardAll,
         side: BorderSide(color: scheme.outline),
       ),
       clipBehavior: Clip.antiAlias,
@@ -121,9 +126,14 @@ List<Widget> productResults(
   return [
     Text(
       '共 ${result.total} 件商品  ·  第 $page 页',
-      style: TextStyle(color: scheme.onSurfaceVariant),
+      style: TextStyle(
+        color: scheme.onSurfaceVariant,
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.1,
+      ),
     ),
-    const SizedBox(height: 10),
+    const SizedBox(height: CoslinkSpace.sm),
     if (result.items.isEmpty)
       EmptyStateCard(
         icon: favorites
@@ -132,77 +142,13 @@ List<Widget> productResults(
         title: favorites ? '还没有收藏商品' : '暂时没有匹配的商品',
         message: favorites ? '在商品详情点击「收藏」，仍在售的商品会显示在这里。' : '换个分类、关键词或价格区间再试试。',
       ),
-    for (final item in result.items)
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: ProductPanel(
-          onTap: () => open(item.id),
-          children: [
-            Row(
-              children: [
-                SizedBox(width: 96, child: ProductCover(item.cover)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        formatPrice(item.priceFen),
-                        style: TextStyle(
-                          color: scheme.primary,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        item.summary,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              item.seller.displayName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          Icon(
-                            item.favoritedByMe
-                                ? Icons.favorite_rounded
-                                : Icons.favorite_border_rounded,
-                            size: 16,
-                            color: item.favoritedByMe
-                                ? scheme.error
-                                : scheme.onSurfaceVariant,
-                          ),
-                          Text(
-                            ' ${item.favoriteCount}',
-                            semanticsLabel: '收藏 ${item.favoriteCount}',
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+    for (var index = 0; index < result.items.length; index++) ...[
+      if (index > 0) Divider(height: 1, thickness: 1, color: scheme.outline),
+      _ProductRow(
+        item: result.items[index],
+        onTap: () => open(result.items[index].id),
       ),
+    ],
     if (page > 1 || result.total > 20)
       Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -211,7 +157,14 @@ List<Widget> productResults(
             onPressed: page > 1 ? () => load(page - 1) : null,
             child: const Text('上一页'),
           ),
-          Text('第 $page 页'),
+          Text(
+            '第 $page 页',
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           TextButton(
             onPressed: page * 20 < result.total ? () => load(page + 1) : null,
             child: const Text('下一页'),
@@ -219,4 +172,119 @@ List<Widget> productResults(
         ],
       ),
   ];
+}
+
+/// 商品列表行：封面在左、文字在右，整行可点；条目间用全宽细线分隔，不再套卡片。
+class _ProductRow extends StatelessWidget {
+  const _ProductRow({required this.item, required this.onTap});
+
+  final ProductCard item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(CoslinkRadius.small),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: CoslinkSpace.md),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 92, child: ProductCover(item.cover, height: 92)),
+            const SizedBox(width: CoslinkSpace.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: scheme.onSurface,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            height: 1.32,
+                            letterSpacing: -0.1,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: CoslinkSpace.sm),
+                      Text(
+                        formatPrice(item.priceFen),
+                        style: TextStyle(
+                          color: scheme.onSurface,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: CoslinkSpace.xs + 2),
+                  Text(
+                    item.summary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: CoslinkSpace.sm + 2),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.seller.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        item.favoritedByMe
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        size: 14,
+                        color: item.favoritedByMe
+                            ? scheme.error
+                            : scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        ' ${item.favoriteCount}',
+                        semanticsLabel: '收藏 ${item.favoriteCount}',
+                        style: TextStyle(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

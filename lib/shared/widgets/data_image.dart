@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/coslink_theme.dart';
+
 /// 解码 `data:image/...;base64,...` 或原始 base64（头像）为字节。
 Uint8List? decodeDataImage(String? source) {
   if (source == null) return null;
@@ -28,7 +30,7 @@ class RemoteOrDataImage extends StatelessWidget {
     super.key,
     required this.source,
     this.height = 190,
-    this.borderRadius = const BorderRadius.all(Radius.circular(18)),
+    this.borderRadius = CoslinkRadius.mediaAll,
     this.fit = BoxFit.cover,
   });
 

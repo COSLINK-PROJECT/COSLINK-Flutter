@@ -203,46 +203,60 @@ class _MyExhibitionsScreenState extends State<MyExhibitionsScreen> {
   List<Widget> _buildSignedIn(ColorScheme scheme) {
     final items = _items;
     return [
-      BrandHeroCard(
-        padding: const EdgeInsets.all(18),
+      Container(
+        padding: const EdgeInsets.all(CoslinkSpace.lg),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: CoslinkRadius.cardAll,
+          border: Border.all(color: scheme.outline),
+        ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    '我的漫展足迹',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.2,
+                  Container(
+                    width: 26,
+                    height: 3,
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: CoslinkSpace.md),
+                  Text(
+                    '我的漫展足迹',
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontSize: 22,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.4,
+                    ),
+                  ),
+                  const SizedBox(height: CoslinkSpace.sm),
                   Text(
                     '提交的活动会标注「用户提交」；审核通过后公开展示，驳回或下架后可以修改并重新提交。',
                     style: TextStyle(
-                      color: Colors.white.withAlpha(185),
-                      fontSize: 11.5,
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 12.5,
                       height: 1.5,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: CoslinkSpace.md),
             FilledButton.icon(
               key: const ValueKey('my-exhibition-create'),
               onPressed: _openCreate,
               icon: const Icon(Icons.add_rounded, size: 17),
               label: const Text('提交'),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFE4F2E1),
-                foregroundColor: CoslinkColors.primaryDeep,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                minimumSize: const Size(0, 40),
+                minimumSize: const Size(0, 44),
               ),
             ),
           ],
@@ -336,7 +350,7 @@ class _MyExhibitionsScreenState extends State<MyExhibitionsScreen> {
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(46),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(15),
+                borderRadius: CoslinkRadius.controlAll,
               ),
             ),
           ),
@@ -354,7 +368,8 @@ class _MineFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final notice = item.ownerNotice;
     final rejected = item.state == 'rejected';
     final tone = rejected ? scheme.error : CoslinkColors.amber;
@@ -404,7 +419,7 @@ class _MineFooter extends StatelessWidget {
                   minimumSize: const Size(0, 36),
                   padding: const EdgeInsets.symmetric(horizontal: 11),
                   visualDensity: VisualDensity.compact,
-                  textStyle: const TextStyle(
+                  textStyle: theme.textTheme.labelLarge?.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
@@ -454,14 +469,14 @@ class _MyTabPill extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Material(
       color: selected ? scheme.primary : scheme.surface,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: CoslinkRadius.controlAll,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: CoslinkRadius.controlAll,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: CoslinkRadius.controlAll,
             border: Border.all(
               color: selected ? scheme.primary : scheme.outline,
             ),

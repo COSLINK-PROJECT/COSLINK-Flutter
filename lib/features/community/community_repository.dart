@@ -26,6 +26,11 @@ class CommunityRepository {
     int? topicId,
     String? postType,
   }) => _posts('feed', page, topicId: topicId, postType: postType);
+
+  /// 今日热点：走后端 feed 的当天筛选与互动热度排序，支持完整分页。
+  Future<CommunityPostPage> todayHot({int page = 1, int? topicId}) =>
+      _posts('feed', page, topicId: topicId, today: true);
+
   Future<CommunityPostPage> following({
     int page = 1,
     int? topicId,
@@ -55,6 +60,7 @@ class CommunityRepository {
     int page, {
     int? topicId,
     String? postType,
+    bool today = false,
     bool private = false,
   }) async {
     _requirePage(page);
@@ -64,6 +70,7 @@ class CommunityRepository {
       'page': '$page',
       'topic_id': ?topicId?.toString(),
       'post_type': ?postType,
+      if (today) 'today': '1',
     };
     final data = private
         ? await _auth.authorized('community/$path', query: query)

@@ -4,6 +4,7 @@ import '../../core/api/api_client.dart';
 import '../../core/models/creator_models.dart';
 import '../../core/models/service_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/data_image.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/state_views.dart';
@@ -161,43 +162,47 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _InfoCard(
-          child: Row(
-            children: [
-              Text(
-                data.average?.toStringAsFixed(1) ?? '—',
-                style: TextStyle(
-                  color: scheme.onSurface,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w900,
-                  height: 1,
-                ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              data.average?.toStringAsFixed(1) ?? '—',
+              style: TextStyle(
+                color: scheme.onSurface,
+                fontSize: 32,
+                fontWeight: FontWeight.w700,
+                height: 1,
+                letterSpacing: -0.8,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    RatingStars(rating: data.average, size: 18),
-                    const SizedBox(height: 5),
-                    Text(
-                      '共 ${data.count} 条评价',
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
+            ),
+            const SizedBox(width: CoslinkSpace.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  RatingStars(rating: data.average, size: 17),
+                  const SizedBox(height: 5),
+                  Text(
+                    '共 ${data.count} 条评价',
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.4,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-        const SizedBox(height: 10),
-        for (final review in leading) ...[
-          ServiceReviewTile(review: review),
-          const SizedBox(height: 10),
+        const SizedBox(height: CoslinkSpace.sm),
+        Divider(height: 1, color: scheme.outline),
+        const SizedBox(height: CoslinkSpace.xs),
+        for (var index = 0; index < leading.length; index++) ...[
+          if (index > 0)
+            Divider(height: 1, thickness: 1, color: scheme.outline),
+          ServiceReviewTile(review: leading[index]),
         ],
         if (data.count > leading.length)
           OutlinedButton(
@@ -231,183 +236,181 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
       if (hasCover) ...[
         RemoteOrDataImage(
           source: item.cover,
-          height: 190,
-          borderRadius: BorderRadius.circular(24),
+          height: 200,
+          borderRadius: CoslinkRadius.mediaAll,
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: CoslinkSpace.base),
       ],
-      BrandHeroCard(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${item.categoryName}  ·  ${serviceModeLabel(item.serviceMode)}',
-              style: const TextStyle(
-                color: Color(0xFFD4E8DD),
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              item.title,
-              style: const TextStyle(
-                color: Color(0xFFF1F8ED),
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-                height: 1.3,
-                letterSpacing: -0.4,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              item.quote,
-              style: const TextStyle(
-                color: Color(0xFFF1F8ED),
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
+      Text(
+        '${item.categoryName}  ·  ${serviceModeLabel(item.serviceMode)}',
+        style: TextStyle(
+          color: scheme.onSurfaceVariant,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          height: 1.4,
+          letterSpacing: 0.2,
         ),
       ),
-      const SizedBox(height: 14),
-      if (context.auth.state.signedIn)
-        Align(
-          alignment: Alignment.centerRight,
-          child: FavoriteButton(
-            item.id,
-            key: ValueKey((item.id, context.auth.state.user?.id)),
+      const SizedBox(height: CoslinkSpace.sm),
+      Text(
+        item.title,
+        style: TextStyle(
+          color: scheme.onSurface,
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+          height: 1.24,
+          letterSpacing: -0.5,
+        ),
+      ),
+      const SizedBox(height: CoslinkSpace.sm),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text(
+            item.quote,
+            style: TextStyle(
+              color: scheme.primary,
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+            ),
+          ),
+          const SizedBox(width: CoslinkSpace.sm),
+          if (context.auth.state.signedIn)
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: FavoriteButton(
+                  item.id,
+                  key: ValueKey((item.id, context.auth.state.user?.id)),
+                ),
+              ),
+            ),
+        ],
+      ),
+      const SizedBox(height: CoslinkSpace.lg),
+      Divider(height: 1, color: scheme.outline),
+      const SizedBox(height: CoslinkSpace.base),
+      Text('服务说明', style: _sectionTitleStyle(scheme)),
+      const SizedBox(height: CoslinkSpace.sm),
+      Text(
+        item.description.trim().isEmpty ? '创作者暂未填写服务说明' : item.description,
+        style: TextStyle(color: scheme.onSurface, fontSize: 14, height: 1.65),
+      ),
+      const SizedBox(height: CoslinkSpace.md),
+      Text(
+        '服务城市：${item.city}',
+        style: TextStyle(
+          color: scheme.onSurfaceVariant,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      if (item.area.isNotEmpty) ...[
+        const SizedBox(height: CoslinkSpace.xs + 2),
+        Text(
+          '服务范围：${item.area}',
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
           ),
         ),
-      _InfoCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('服务说明', style: _sectionTitleStyle(scheme)),
-            const SizedBox(height: 10),
-            Text(
-              item.description.trim().isEmpty
-                  ? '创作者暂未填写服务说明'
-                  : item.description,
-              style: TextStyle(
-                color: scheme.onSurfaceVariant,
-                fontSize: 13.5,
-                height: 1.6,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Divider(color: scheme.outline, height: 1),
-            const SizedBox(height: 12),
-            Text(
-              '服务城市：${item.city}',
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 18),
-      if (item.area.isNotEmpty) ...[
-        Text('服务范围：${item.area}'),
-        const SizedBox(height: 16),
       ],
+      const SizedBox(height: CoslinkSpace.lg),
       if (item.images.isNotEmpty) ...[
         Text('作品案例', style: _sectionTitleStyle(scheme)),
-        const SizedBox(height: 10),
+        const SizedBox(height: CoslinkSpace.md),
         SizedBox(
           height: 220,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
             itemCount: item.images.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            separatorBuilder: (_, _) => const SizedBox(width: CoslinkSpace.sm),
             itemBuilder: (context, i) => SizedBox(
               width: MediaQuery.sizeOf(context).width * .78,
               child: RemoteOrDataImage(
                 source: item.images[i].image,
                 height: 220,
+                borderRadius: CoslinkRadius.mediaAll,
                 fit: BoxFit.contain,
               ),
             ),
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: CoslinkSpace.lg),
       ],
       Text('服务套餐', style: _sectionTitleStyle(scheme)),
-      const SizedBox(height: 10),
-      for (final pkg in item.packages) ...[
-        _PackageCard(pkg: pkg),
-        const SizedBox(height: 10),
+      const SizedBox(height: CoslinkSpace.xs),
+      for (var index = 0; index < item.packages.length; index++) ...[
+        if (index > 0) Divider(height: 1, thickness: 1, color: scheme.outline),
+        _PackageCard(pkg: item.packages[index]),
       ],
-      const SizedBox(height: 18),
+      const SizedBox(height: CoslinkSpace.lg),
       Text('服务评价', style: _sectionTitleStyle(scheme)),
-      const SizedBox(height: 10),
+      const SizedBox(height: CoslinkSpace.sm),
       _buildReviews(scheme, item),
-      const SizedBox(height: 18),
-      _InfoCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('服务提供者', style: _sectionTitleStyle(scheme)),
-            const SizedBox(height: 8),
-            Text(
-              item.displayName,
-              style: TextStyle(
-                color: scheme.onSurface,
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '$role  ·  常驻 $creatorCity',
-              style: TextStyle(
-                color: scheme.onSurfaceVariant,
-                fontSize: 13,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                RatingStars(rating: item.ratingAverage, size: 15),
-                const SizedBox(width: 6),
-                Text(
-                  ratingText(item.ratingAverage, item.reviewCount),
-                  style: TextStyle(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            FilledButton.tonal(
-              onPressed: () => _openCreator(item.creatorProfileId),
-              child: const Text('查看创作者主页'),
-            ),
-          ],
+      const SizedBox(height: CoslinkSpace.lg),
+      Divider(height: 1, color: scheme.outline),
+      const SizedBox(height: CoslinkSpace.base),
+      Text('服务提供者', style: _sectionTitleStyle(scheme)),
+      const SizedBox(height: CoslinkSpace.sm),
+      Text(
+        item.displayName,
+        style: TextStyle(
+          color: scheme.onSurface,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
         ),
       ),
-      const SizedBox(height: 18),
+      const SizedBox(height: CoslinkSpace.xs),
+      Text(
+        '$role  ·  常驻 $creatorCity',
+        style: TextStyle(
+          color: scheme.onSurfaceVariant,
+          fontSize: 12.5,
+          height: 1.5,
+        ),
+      ),
+      const SizedBox(height: CoslinkSpace.sm),
+      Row(
+        children: [
+          RatingStars(rating: item.ratingAverage, size: 15),
+          const SizedBox(width: 6),
+          Text(
+            ratingText(item.ratingAverage, item.reviewCount),
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: CoslinkSpace.md),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton.tonal(
+          onPressed: () => _openCreator(item.creatorProfileId),
+          child: const Text('查看创作者主页'),
+        ),
+      ),
+      const SizedBox(height: CoslinkSpace.lg),
       SizedBox(
         width: double.infinity,
         child: FilledButton(
           onPressed: hasPackages ? () => _openBooking(widget.serviceId) : null,
           style: FilledButton.styleFrom(
             minimumSize: const Size.fromHeight(52),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+            shape: const RoundedRectangleBorder(
+              borderRadius: CoslinkRadius.controlAll,
             ),
           ),
           child: Text(
             hasPackages ? '立即预约' : '暂无可预约套餐',
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
           ),
         ),
       ),
@@ -427,7 +430,8 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
 TextStyle _sectionTitleStyle(ColorScheme scheme) => TextStyle(
   color: scheme.onSurface,
   fontSize: 16,
-  fontWeight: FontWeight.w800,
+  fontWeight: FontWeight.w700,
+  letterSpacing: -0.1,
 );
 
 class _InfoCard extends StatelessWidget {
@@ -440,10 +444,10 @@ class _InfoCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(CoslinkSpace.base),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: CoslinkRadius.cardAll,
         border: Border.all(color: scheme.outline),
       ),
       child: child,
@@ -460,58 +464,55 @@ class _PackageCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final description = pkg.description.trim();
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: scheme.outline),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: CoslinkSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
               Expanded(
                 child: Text(
                   pkg.name,
                   style: TextStyle(
                     color: scheme.onSurface,
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.1,
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: CoslinkSpace.md),
               Text(
                 pkg.quote,
                 style: TextStyle(
-                  color: scheme.primary,
+                  color: scheme.onSurface,
                   fontSize: 15,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.1,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: CoslinkSpace.xs),
           Text(
             '时长 ${pkg.duration}',
             style: TextStyle(
               color: scheme.onSurfaceVariant,
-              fontSize: 12.5,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),
           if (description.isNotEmpty) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: CoslinkSpace.xs + 2),
             Text(
               description,
               style: TextStyle(
                 color: scheme.onSurfaceVariant,
                 fontSize: 13,
-                height: 1.5,
+                height: 1.55,
               ),
             ),
           ],

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_client.dart';
 import '../../core/models/product_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
 import '../../shared/widgets/data_image.dart';
 import '../../shared/widgets/detail_scaffold.dart';
@@ -276,7 +277,7 @@ class _ProductEditScreenState extends ProductState<ProductEditScreen> {
       if (_status == 'pending') ...[
         _Banner(
           text: '商品正在审核中，暂不可编辑、删除或提交审核。审核结束后可重新修改。',
-          color: const Color(0xFFD99943),
+          color: CoslinkColors.amber,
         ),
         const SizedBox(height: 10),
       ],
@@ -451,7 +452,7 @@ class _ProductEditScreenState extends ProductState<ProductEditScreen> {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: scheme.surfaceContainerHighest.withAlpha(120),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: CoslinkRadius.mediaAll,
           ),
           child: Text(
             '还没有商品图片，点击下方「添加图片」上传',
@@ -549,8 +550,8 @@ class _ProductEditScreenState extends ProductState<ProductEditScreen> {
                     onPressed: editable ? () => _save(false) : null,
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(46),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: CoslinkRadius.controlAll,
                       ),
                     ),
                     child: Text(
@@ -564,8 +565,8 @@ class _ProductEditScreenState extends ProductState<ProductEditScreen> {
                     onPressed: editable ? () => _save(true) : null,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(46),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: CoslinkRadius.controlAll,
                       ),
                     ),
                     child: Text(
@@ -585,7 +586,8 @@ class _ProductEditScreenState extends ProductState<ProductEditScreen> {
 TextStyle _sectionTitleStyle(ColorScheme scheme) => TextStyle(
   color: scheme.onSurface,
   fontSize: 15.5,
-  fontWeight: FontWeight.w800,
+  fontWeight: FontWeight.w700,
+  letterSpacing: -0.1,
 );
 
 class _Banner extends StatelessWidget {
@@ -603,7 +605,7 @@ class _Banner extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: tone.withAlpha(22),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(CoslinkRadius.control),
       ),
       child: Text(
         text,
@@ -638,7 +640,7 @@ class _ImageTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(CoslinkRadius.control),
             child: SizedBox(width: 104, height: 94, child: child),
           ),
           TextButton(

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/models/product_models.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import 'product_repository.dart';
@@ -114,25 +115,32 @@ class _ProductsState extends ProductState<ProductsScreen> {
     Map<String, String> options,
     String selected,
     ValueChanged<String> select,
-  ) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      children: [
-        for (final entry in options.entries)
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: ChoiceChip(
-              label: Text(entry.value),
-              selected: entry.key == selected,
-              onSelected: (_) {
-                select(entry.key);
-                _apply();
-              },
-            ),
-          ),
-      ],
+  ) => Wrap(
+    spacing: CoslinkSpace.sm,
+    runSpacing: CoslinkSpace.sm,
+    children: [
+      for (final entry in options.entries)
+        ChoiceChip(
+          label: Text(entry.value),
+          selected: entry.key == selected,
+          onSelected: (_) {
+            select(entry.key);
+            _apply();
+          },
+        ),
+    ],
+  );
+
+  Widget _filterLabel(ColorScheme scheme, String text) => Text(
+    text,
+    style: TextStyle(
+      color: scheme.onSurfaceVariant,
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0.6,
     ),
   );
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -140,119 +148,166 @@ class _ProductsState extends ProductState<ProductsScreen> {
       title: '商品市场',
       onRefresh: () => _load(_page),
       children: [
-        BrandHeroCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                '为下一次出角添置装备',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                '假发、服装、道具与配件，交易细节请通过站内私信商议。',
-                style: TextStyle(fontSize: 13, height: 1.5),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 4,
-                children: [
-                  FilledButton(
-                    onPressed: () => _open(const ProductEditScreen()),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFE4F2E1),
-                      foregroundColor: const Color(0xFF173C34),
-                    ),
-                    child: const Text('发布商品'),
-                  ),
-                  for (final entry in const {
-                    '我的商品': MyProductsScreen(),
-                    '我的收藏': FavoriteProductsScreen(),
-                  }.entries)
-                    TextButton(
-                      onPressed: () => _open(entry.value),
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white,
-                      ),
-                      child: Text(entry.key),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        ProductPanel(
+        Row(
           children: [
-            const Text('商品分类'),
-            _chips(
-              {'': '全部', for (final c in _categories) c.code: c.name},
-              _category,
-              (v) => _category = v,
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: scheme.primary,
+                shape: BoxShape.circle,
+              ),
             ),
-            const Text('交易方式'),
-            _chips({'': '全部', ...productTradeTypes}, _trade, (v) => _trade = v),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: AppTextField(
-                    label: '关键词',
-                    controller: _keyword,
-                    maxLength: 50,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: AppTextField(
-                    label: '城市（精确）',
-                    controller: _city,
-                    maxLength: 100,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: AppTextField(
-                    label: '最低价（元）',
-                    controller: _min,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: AppTextField(
-                    label: '最高价（元）',
-                    controller: _max,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            _chips(productSorts, _sort, (v) => _sort = v),
-            if (_validation != null)
-              Text(_validation!, style: TextStyle(color: scheme.error)),
-            Row(
-              children: [
-                TextButton(onPressed: _reset, child: const Text('重置')),
-                const Spacer(),
-                FilledButton.icon(
-                  onPressed: _apply,
-                  icon: const Icon(Icons.search_rounded),
-                  label: const Text('查询'),
-                ),
-              ],
+            const SizedBox(width: 6),
+            Text(
+              'SECOND-HAND MARKET',
+              style: TextStyle(
+                color: scheme.primary,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.3,
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: CoslinkSpace.sm),
+        Text(
+          '为下一次出角添置装备',
+          style: TextStyle(
+            color: scheme.onSurface,
+            fontSize: 25,
+            fontWeight: FontWeight.w700,
+            height: 1.2,
+            letterSpacing: -0.5,
+          ),
+        ),
+        const SizedBox(height: CoslinkSpace.sm),
+        Text(
+          '假发、服装、道具与配件，交易细节请通过站内私信商议。',
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: 13,
+            height: 1.6,
+          ),
+        ),
+        const SizedBox(height: CoslinkSpace.base),
+        Row(
+          children: [
+            FilledButton(
+              onPressed: () => _open(const ProductEditScreen()),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: CoslinkRadius.controlAll,
+                ),
+              ),
+              child: const Text('发布商品'),
+            ),
+            const SizedBox(width: CoslinkSpace.sm),
+            for (final entry in const {
+              '我的商品': MyProductsScreen(),
+              '我的收藏': FavoriteProductsScreen(),
+            }.entries)
+              TextButton(
+                onPressed: () => _open(entry.value),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  foregroundColor: scheme.onSurface,
+                ),
+                child: Text(entry.key),
+              ),
+          ],
+        ),
+        const SizedBox(height: CoslinkSpace.lg),
+        _filterLabel(scheme, '商品分类'),
+        const SizedBox(height: CoslinkSpace.sm),
+        _chips(
+          {'': '全部', for (final c in _categories) c.code: c.name},
+          _category,
+          (v) => _category = v,
+        ),
+        const SizedBox(height: CoslinkSpace.md),
+        _filterLabel(scheme, '交易方式'),
+        const SizedBox(height: CoslinkSpace.sm),
+        _chips({'': '全部', ...productTradeTypes}, _trade, (v) => _trade = v),
+        const SizedBox(height: CoslinkSpace.base),
+        Divider(height: 1, color: scheme.outline),
+        const SizedBox(height: CoslinkSpace.md),
+        Row(
+          children: [
+            Expanded(
+              child: AppTextField(
+                label: '关键词',
+                controller: _keyword,
+                maxLength: 50,
+              ),
+            ),
+            const SizedBox(width: CoslinkSpace.sm),
+            Expanded(
+              child: AppTextField(
+                label: '城市（精确）',
+                controller: _city,
+                maxLength: 100,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: CoslinkSpace.sm),
+        Row(
+          children: [
+            Expanded(
+              child: AppTextField(
+                label: '最低价（元）',
+                controller: _min,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+            ),
+            const SizedBox(width: CoslinkSpace.sm),
+            Expanded(
+              child: AppTextField(
+                label: '最高价（元）',
+                controller: _max,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: CoslinkSpace.base),
+        Divider(height: 1, color: scheme.outline),
+        const SizedBox(height: CoslinkSpace.md),
+        _filterLabel(scheme, '排序'),
+        const SizedBox(height: CoslinkSpace.sm),
+        _chips(productSorts, _sort, (v) => _sort = v),
+        if (_validation != null) ...[
+          const SizedBox(height: CoslinkSpace.sm),
+          Text(
+            _validation!,
+            style: TextStyle(color: scheme.error, fontSize: 12.5, height: 1.45),
+          ),
+        ],
+        const SizedBox(height: CoslinkSpace.md),
+        Row(
+          children: [
+            TextButton(
+              onPressed: _reset,
+              style: TextButton.styleFrom(foregroundColor: scheme.onSurface),
+              child: const Text('重置'),
+            ),
+            const Spacer(),
+            FilledButton.icon(
+              onPressed: _apply,
+              icon: const Icon(Icons.search_rounded, size: 18),
+              label: const Text('查询'),
+            ),
+          ],
+        ),
+        const SizedBox(height: CoslinkSpace.lg),
         ...productResults(
           context,
           _result,

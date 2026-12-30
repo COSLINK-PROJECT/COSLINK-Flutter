@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/coslink_theme.dart';
+
 export '../services/rating.dart' show RatingStars;
 
-/// 星级主题色：暖金色在亮/暗主题下都清晰可辨。
-const goldStar = Color(0xFFE8A317);
+/// 星级主题色：纸墨青里的暖琥珀，只作为评分语义色出现。
+const goldStar = CoslinkColors.amber;
 
 const _ratingHints = <int, String>{
   1: '很不满意',
@@ -12,6 +14,37 @@ const _ratingHints = <int, String>{
   4: '满意',
   5: '非常满意',
 };
+
+/// 评价详情专用的星级展示：使用本地主题的暖琥珀与退灰空星。
+class ReviewRatingStars extends StatelessWidget {
+  const ReviewRatingStars({super.key, required this.rating, this.size = 16});
+
+  final double? rating;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final value = rating ?? 0;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 1; i <= 5; i++)
+          Icon(
+            i <= value
+                ? Icons.star_rounded
+                : (i - 0.5 <= value
+                      ? Icons.star_half_rounded
+                      : Icons.star_border_rounded),
+            size: size,
+            color: i <= value || i - 0.5 <= value
+                ? goldStar
+                : scheme.onSurfaceVariant.withAlpha(110),
+          ),
+      ],
+    );
+  }
+}
 
 /// 可点击的 1–5 星评分选择器（评价表单用）。
 class RatingInput extends StatelessWidget {
@@ -66,7 +99,7 @@ class RatingInput extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: CoslinkSpace.xs),
         Text(
           selected == 0
               ? '点击星星评分'

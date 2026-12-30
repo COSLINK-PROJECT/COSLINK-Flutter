@@ -898,15 +898,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('社区'), findsOneWidget);
-      expect(find.text('分享此刻的光影'), findsOneWidget);
-      expect(find.text('发布摄影日常与创作灵感，点赞、评论，也可以把不合适的内容交给管理员审核。'), findsOneWidget);
+      expect(find.text('热点'), findsOneWidget);
       expect(find.text('登录后发布动态'), findsOneWidget);
-      expect(find.text('游客可匿名浏览公开动态'), findsOneWidget);
-      expect(find.text('推荐动态 · 共 1 条'), findsOneWidget);
+      expect(find.text('关注'), findsNothing);
+      expect(find.byKey(const Key('feed-post-2')), findsOneWidget);
       expect(find.text('周末去拍了一组城市夜景'), findsOneWidget);
-      expect(find.text('查看详情'), findsOneWidget);
+      expect(find.byKey(const Key('feed-body-2')), findsOneWidget);
 
-      await tester.tap(find.text('查看详情'));
+      await tester.tap(find.byKey(const Key('feed-body-2')));
       await tester.pumpAndSettle();
 
       expect(find.text('动态详情'), findsOneWidget);
@@ -944,7 +943,7 @@ void main() {
       await tester.tap(find.byTooltip('返回'));
       await tester.pumpAndSettle();
       expect(find.text('社区'), findsOneWidget);
-      expect(find.text('推荐动态 · 共 1 条'), findsOneWidget);
+      expect(find.byKey(const Key('feed-post-2')), findsOneWidget);
       expect(
         backend.transport.requests
             .where((r) => r.method == 'GET' && r.path == 'community/feed')
@@ -964,7 +963,7 @@ void main() {
 
       expect(find.text('最新'), findsOneWidget);
       expect(find.text('我的'), findsOneWidget);
-      expect(find.text('推荐动态 · 共 1 条'), findsOneWidget);
+      expect(find.byKey(const Key('feed-post-2')), findsOneWidget);
       expect(find.text('发布动态'), findsOneWidget);
 
       await tester.tap(find.text('发布动态'));
@@ -996,7 +995,7 @@ void main() {
       await tester.tap(find.byTooltip('返回'));
       await tester.pumpAndSettle();
       expect(find.text('社区'), findsOneWidget);
-      expect(find.text('推荐动态 · 共 2 条'), findsOneWidget);
+      expect(find.byKey(const Key('feed-post-99')), findsOneWidget);
       expect(find.text('新动态'), findsOneWidget);
       expect(find.text('发布动态'), findsOneWidget);
     });
@@ -1018,7 +1017,7 @@ void main() {
       await tester.pumpWidget(_communityApp(auth));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('查看详情'));
+      await tester.tap(find.byKey(const Key('feed-body-2')));
       await tester.pumpAndSettle();
       expect(find.text('动态详情'), findsOneWidget);
       expect(find.text('删除动态'), findsOneWidget);
@@ -1052,7 +1051,7 @@ void main() {
       await tester.pumpWidget(_communityApp(auth));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('查看详情'));
+      await tester.tap(find.byKey(const Key('feed-body-2')));
       await tester.pumpAndSettle();
       expect(find.text('动态详情'), findsOneWidget);
       expect(find.text('赞 1'), findsOneWidget);
@@ -1130,7 +1129,7 @@ void main() {
       await tester.pumpWidget(_communityApp(auth));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('查看详情'));
+      await tester.tap(find.byKey(const Key('feed-body-2')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('举报'));
       await tester.pumpAndSettle();

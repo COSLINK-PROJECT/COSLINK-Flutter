@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 
 /// 邮箱规则：trim 后长度 3–120 且包含 `@`，与 Android 端一致。
@@ -127,7 +128,10 @@ class _AuthFormState extends State<AuthForm> {
     final auth = context.auth;
     switch (_mode) {
       case _AuthMode.login:
-        await auth.login(_accountController.text.trim(), _passwordController.text);
+        await auth.login(
+          _accountController.text.trim(),
+          _passwordController.text,
+        );
       case _AuthMode.code:
         await auth.loginWithCode(_target, _codeController.text);
       case _AuthMode.register:
@@ -139,7 +143,11 @@ class _AuthFormState extends State<AuthForm> {
           code: _codeController.text,
         );
       case _AuthMode.reset:
-        await auth.resetPassword(_target, _codeController.text, _passwordController.text);
+        await auth.resetPassword(
+          _target,
+          _codeController.text,
+          _passwordController.text,
+        );
         if (!mounted) return;
         if (auth.state.error == null &&
             auth.state.notice == '密码已重置，请使用新密码登录。') {
@@ -189,13 +197,13 @@ class _AuthFormState extends State<AuthForm> {
       _AuthMode.code => false,
     };
     final showAccountHint =
-        _mode == _AuthMode.login && account.trim().isNotEmpty && !isValidAccount(account);
-    final showTargetHint = _mode != _AuthMode.login &&
-        target.trim().isNotEmpty &&
-        !targetValid;
-    final mismatch = _mode == _AuthMode.reset &&
-        confirm.isNotEmpty &&
-        confirm != password;
+        _mode == _AuthMode.login &&
+        account.trim().isNotEmpty &&
+        !isValidAccount(account);
+    final showTargetHint =
+        _mode != _AuthMode.login && target.trim().isNotEmpty && !targetValid;
+    final mismatch =
+        _mode == _AuthMode.reset && confirm.isNotEmpty && confirm != password;
     final title = switch (_mode) {
       _AuthMode.login => '账号登录',
       _AuthMode.code => '验证码登录',
@@ -211,19 +219,11 @@ class _AuthFormState extends State<AuthForm> {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(CoslinkSpace.lg),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: CoslinkRadius.cardAll,
         border: Border.all(color: scheme.outline),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.shadow.withAlpha(14),
-            blurRadius: 20,
-            spreadRadius: -8,
-            offset: const Offset(0, 10),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -235,8 +235,10 @@ class _AuthFormState extends State<AuthForm> {
                   title,
                   style: TextStyle(
                     color: scheme.onSurface,
-                    fontSize: 21,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 20,
+                    height: 1.3,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
                   ),
                 ),
               ),
@@ -249,6 +251,11 @@ class _AuthFormState extends State<AuthForm> {
                             : _AuthMode.login,
                       )
                     : null,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 40),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 child: Text(
                   _mode == _AuthMode.login || _mode == _AuthMode.code
                       ? '注册账号'
@@ -258,7 +265,7 @@ class _AuthFormState extends State<AuthForm> {
             ],
           ),
           if (_mode == _AuthMode.login || _mode == _AuthMode.code) ...[
-            const SizedBox(height: 2),
+            const SizedBox(height: CoslinkSpace.xxs),
             Row(
               children: [
                 TextButton(
@@ -272,18 +279,20 @@ class _AuthFormState extends State<AuthForm> {
                       : null,
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    minimumSize: const Size(0, 32),
+                    minimumSize: const Size(0, 36),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: Text(_mode == _AuthMode.login ? '验证码登录' : '密码登录'),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: CoslinkSpace.sm),
                 TextButton(
                   key: const ValueKey('auth-mode-reset'),
-                  onPressed: enabled ? () => _switchMode(_AuthMode.reset) : null,
+                  onPressed: enabled
+                      ? () => _switchMode(_AuthMode.reset)
+                      : null,
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    minimumSize: const Size(0, 32),
+                    minimumSize: const Size(0, 36),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: const Text('忘记密码？'),
@@ -292,7 +301,7 @@ class _AuthFormState extends State<AuthForm> {
             ),
           ],
           if (_mode != _AuthMode.login) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: CoslinkSpace.md),
             Wrap(
               spacing: 8,
               runSpacing: 6,
@@ -302,22 +311,20 @@ class _AuthFormState extends State<AuthForm> {
                     key: ValueKey(
                       'auth-channel-${option == _Channel.email ? 'email' : 'phone'}',
                     ),
-                    label: Text(
-                      switch (_mode) {
-                        _AuthMode.code || _AuthMode.reset =>
-                          option == _Channel.phone ? '手机号' : '邮箱',
-                        _AuthMode.register =>
-                          option == _Channel.phone ? '手机号注册' : '邮箱注册',
-                        _AuthMode.login => '',
-                      },
-                    ),
+                    label: Text(switch (_mode) {
+                      _AuthMode.code || _AuthMode.reset =>
+                        option == _Channel.phone ? '手机号' : '邮箱',
+                      _AuthMode.register =>
+                        option == _Channel.phone ? '手机号注册' : '邮箱注册',
+                      _AuthMode.login => '',
+                    }),
                     selected: _channel == option,
                     onSelected: enabled ? (_) => _switchChannel(option) : null,
                   ),
               ],
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: CoslinkSpace.md),
           if (_mode == _AuthMode.login)
             AppTextField(
               key: const ValueKey('auth-account'),
@@ -358,7 +365,7 @@ class _AuthFormState extends State<AuthForm> {
             ),
           ],
           if (_mode == _AuthMode.register) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: CoslinkSpace.md),
             AppTextField(
               key: const ValueKey('auth-nickname'),
               label: '昵称',
@@ -372,7 +379,7 @@ class _AuthFormState extends State<AuthForm> {
             ),
           ],
           if (_mode != _AuthMode.login) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: CoslinkSpace.md),
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -386,17 +393,28 @@ class _AuthFormState extends State<AuthForm> {
                     onChanged: _onCodeChanged,
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: CoslinkSpace.sm),
                 FilledButton.tonal(
                   key: const ValueKey('auth-send-code'),
                   onPressed: enabled && targetValid ? _sendCode : null,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    backgroundColor: scheme.secondaryContainer,
+                    foregroundColor: scheme.onSecondaryContainer,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        CoslinkRadius.control,
+                      ),
+                    ),
+                  ),
                   child: const Text('发送验证码'),
                 ),
               ],
             ),
           ],
           if (_mode != _AuthMode.code) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: CoslinkSpace.md),
             AppTextField(
               key: const ValueKey('auth-password'),
               label: _mode == _AuthMode.reset ? '新密码' : '密码',
@@ -410,7 +428,7 @@ class _AuthFormState extends State<AuthForm> {
             ),
           ],
           if (_mode == _AuthMode.reset) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: CoslinkSpace.md),
             AppTextField(
               key: const ValueKey('auth-confirm'),
               label: '确认新密码',
@@ -440,39 +458,43 @@ class _AuthFormState extends State<AuthForm> {
             ),
           ],
           if (state.notice != null) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: CoslinkSpace.md),
             Text(
               state.notice!,
-              style: TextStyle(color: scheme.primary, fontSize: 13, height: 1.4),
+              style: TextStyle(
+                color: scheme.primary,
+                fontSize: 13,
+                height: 1.45,
+              ),
             ),
           ],
           if (state.error != null) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: CoslinkSpace.md),
             Text(
               state.error!,
-              style: TextStyle(color: scheme.error, fontSize: 13, height: 1.4),
+              style: TextStyle(color: scheme.error, fontSize: 13, height: 1.45),
             ),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: CoslinkSpace.base),
           FilledButton(
             key: const ValueKey('auth-submit'),
             onPressed: enabled && ready ? _submit : null,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(CoslinkRadius.control),
               ),
             ),
             child: Text(state.busy ? '处理中…' : submitLabel),
           ),
           if (_mode == _AuthMode.login) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: CoslinkSpace.sm),
             Text(
               '未注册手机号或邮箱请先注册；登录即表示同意账号安全与隐私规则。',
               style: TextStyle(
                 color: scheme.onSurfaceVariant,
                 fontSize: 12,
-                height: 1.45,
+                height: 1.5,
               ),
             ),
           ],

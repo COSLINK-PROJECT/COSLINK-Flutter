@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +5,8 @@ import 'package:flutter/services.dart';
 
 import '../../core/theme/coslink_theme.dart';
 
+/// 悬浮底栏：五栏等分，选中项用一块跟随滑动的浅色胶囊指示。
+/// 保留毛玻璃与胶囊形态，但只保留一层柔和阴影，减少装饰性高光。
 class LiquidGlassBottomBar extends StatefulWidget {
   const LiquidGlassBottomBar({
     super.key,
@@ -45,7 +46,7 @@ class _LiquidGlassBottomBarState extends State<LiquidGlassBottomBar>
     _targetPosition = _fromPosition;
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 460),
+      duration: CoslinkMotion.travel,
       value: 1,
     );
   }
@@ -63,7 +64,7 @@ class _LiquidGlassBottomBarState extends State<LiquidGlassBottomBar>
   }
 
   double get _position {
-    final curved = Curves.easeOutBack.transform(_controller.value);
+    final curved = CoslinkMotion.settle.transform(_controller.value);
     final raw = _fromPosition + (_targetPosition - _fromPosition) * curved;
     return raw.clamp(0.0, (_items.length - 1).toDouble());
   }
@@ -82,69 +83,41 @@ class _LiquidGlassBottomBarState extends State<LiquidGlassBottomBar>
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final ink = scheme.onSurface;
+    final muted = scheme.onSurfaceVariant;
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+      minimum: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Container(
-        height: 68,
+        height: 64,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(34),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF173C34).withAlpha(46),
-              blurRadius: 28,
-              spreadRadius: -4,
-              offset: const Offset(0, 12),
-            ),
-            BoxShadow(
-              color: Colors.white.withAlpha(130),
-              blurRadius: 10,
-              offset: const Offset(0, -1),
-            ),
-          ],
+          borderRadius: BorderRadius.circular(32),
+          boxShadow: CoslinkShadow.floating(scheme.shadow, dark: dark),
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(34),
+          borderRadius: BorderRadius.circular(32),
           child: Stack(
             fit: StackFit.expand,
             children: [
               BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
                 child: const SizedBox.expand(),
               ),
               DecoratedBox(
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Colors.white.withAlpha(178),
-                      const Color(0xFFE4F2E8).withAlpha(156),
-                      Colors.white.withAlpha(148),
-                    ],
-                    stops: const [0, 0.48, 1],
-                  ),
+                  color: scheme.surface.withAlpha(dark ? 210 : 224),
                 ),
-              ),
-              const IgnorePointer(
-                child: CustomPaint(painter: _GlassFieldPainter()),
               ),
               DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(34),
+                  borderRadius: BorderRadius.circular(32),
                   border: Border.all(
-                    color: Colors.white.withAlpha(176),
-                    width: 1.1,
-                  ),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.white.withAlpha(52),
-                      Colors.transparent,
-                      const Color(0xFF234D44).withAlpha(15),
-                    ],
-                    stops: const [0, 0.42, 1],
+                    color: dark
+                        ? Colors.white.withAlpha(24)
+                        : Colors.white.withAlpha(190),
+                    width: 1,
                   ),
                 ),
               ),
@@ -155,54 +128,27 @@ class _LiquidGlassBottomBarState extends State<LiquidGlassBottomBar>
                     animation: _controller,
                     builder: (context, _) {
                       final position = _position;
-                      final wave = math.sin(_controller.value * math.pi).abs();
-                      final stretch = wave * 9;
-                      final lensWidth = math.min(
-                        itemWidth - 6 + stretch,
-                        constraints.maxWidth - 8,
-                      );
+                      final lensWidth = itemWidth - 10;
                       final rawLeft =
                           position * itemWidth + (itemWidth - lensWidth) / 2;
                       final lensLeft = rawLeft.clamp(
-                        4.0,
-                        constraints.maxWidth - lensWidth - 4,
+                        5.0,
+                        constraints.maxWidth - lensWidth - 5,
                       );
-
                       return Stack(
                         children: [
                           Positioned(
                             left: lensLeft,
-                            top: 7,
+                            top: 6,
                             width: lensWidth,
-                            height: 54,
+                            height: 52,
                             child: IgnorePointer(
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(27),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      Colors.white.withAlpha(208),
-                                      const Color(0xFFD9F0E1).withAlpha(174),
-                                      Colors.white.withAlpha(142),
-                                    ],
-                                  ),
-                                  border: Border.all(
-                                    color: Colors.white.withAlpha(214),
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: CoslinkColors.primary.withAlpha(
-                                        25,
-                                      ),
-                                      blurRadius: 12,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
-                                child: const CustomPaint(
-                                  painter: _LensHighlightPainter(),
+                                  color: dark
+                                      ? scheme.primary.withAlpha(38)
+                                      : scheme.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(26),
                                 ),
                               ),
                             ),
@@ -211,6 +157,7 @@ class _LiquidGlassBottomBarState extends State<LiquidGlassBottomBar>
                             children: List.generate(_items.length, (index) {
                               final item = _items[index];
                               final selected = index == widget.currentIndex;
+                              final color = selected ? ink : muted;
                               return Expanded(
                                 child: Semantics(
                                   button: true,
@@ -219,35 +166,36 @@ class _LiquidGlassBottomBarState extends State<LiquidGlassBottomBar>
                                   child: Material(
                                     color: Colors.transparent,
                                     child: InkWell(
-                                      borderRadius: BorderRadius.circular(27),
+                                      borderRadius: BorderRadius.circular(26),
                                       onTap: () => _select(index),
                                       child: SizedBox(
-                                        height: 68,
+                                        height: 64,
                                         child: Column(
                                           mainAxisAlignment:
                                               MainAxisAlignment.center,
                                           children: [
-                                            Icon(
-                                              selected
-                                                  ? item.activeIcon
-                                                  : item.icon,
-                                              size: 23,
-                                              color: selected
-                                                  ? CoslinkColors.primaryDeep
-                                                  : const Color(0xFF586D65),
+                                            AnimatedScale(
+                                              scale: selected ? 1.0 : 0.94,
+                                              duration: CoslinkMotion.state,
+                                              curve: CoslinkMotion.replace,
+                                              child: Icon(
+                                                selected
+                                                    ? item.activeIcon
+                                                    : item.icon,
+                                                size: 22,
+                                                color: color,
+                                              ),
                                             ),
                                             const SizedBox(height: 2),
                                             Text(
                                               item.label,
                                               style: TextStyle(
-                                                color: selected
-                                                    ? CoslinkColors.primaryDeep
-                                                    : const Color(0xFF586D65),
+                                                color: color,
                                                 fontSize: 11,
                                                 height: 1.15,
                                                 fontWeight: selected
-                                                    ? FontWeight.w800
-                                                    : FontWeight.w600,
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w500,
                                               ),
                                             ),
                                           ],
@@ -279,93 +227,4 @@ class _GlassTabItem {
   final String label;
   final IconData activeIcon;
   final IconData icon;
-}
-
-class _GlassFieldPainter extends CustomPainter {
-  const _GlassFieldPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final mint = Paint()
-      ..color = const Color(0xFF86D6B4).withAlpha(48)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18);
-    canvas.drawCircle(
-      Offset(size.width * 0.18, size.height * 1.05),
-      size.height * 0.92,
-      mint,
-    );
-
-    final blue = Paint()
-      ..color = const Color(0xFF94C8D4).withAlpha(32)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 20);
-    canvas.drawCircle(
-      Offset(size.width * 0.72, -size.height * 0.22),
-      size.height * 0.86,
-      blue,
-    );
-
-    final sheen = Paint()
-      ..shader = ui.Gradient.linear(
-        Offset(0, 0),
-        Offset(size.width, 0),
-        [
-          Colors.white.withAlpha(0),
-          Colors.white.withAlpha(102),
-          Colors.white.withAlpha(8),
-        ],
-        const [0.0, 0.28, 0.62],
-      )
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2;
-    final path = Path()
-      ..moveTo(size.width * 0.04, 7)
-      ..quadraticBezierTo(size.width * 0.5, -2, size.width * 0.96, 7);
-    canvas.drawPath(path, sheen);
-
-    final bottomGlow = Paint()
-      ..color = const Color(0xFF2A6D5C).withAlpha(18)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(size.width * 0.56, size.height + 6),
-        width: size.width * 0.72,
-        height: 28,
-      ),
-      bottomGlow,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _GlassFieldPainter oldDelegate) => false;
-}
-
-class _LensHighlightPainter extends CustomPainter {
-  const _LensHighlightPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final radius = Radius.circular(size.height / 2);
-    final rect = Offset.zero & size;
-    final rrect = RRect.fromRectAndRadius(rect, radius);
-
-    final glow = Paint()
-      ..shader = ui.Gradient.linear(Offset(0, 0), Offset(0, size.height), [
-        Colors.white.withAlpha(110),
-        Colors.white.withAlpha(0),
-      ]);
-    canvas.drawRRect(rrect.deflate(1.2), glow);
-
-    final specular = Paint()
-      ..color = Colors.white.withAlpha(190)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1
-      ..strokeCap = StrokeCap.round;
-    final path = Path()
-      ..moveTo(size.width * 0.22, 4.2)
-      ..quadraticBezierTo(size.width * 0.5, 1.2, size.width * 0.78, 4.2);
-    canvas.drawPath(path, specular);
-  }
-
-  @override
-  bool shouldRepaint(covariant _LensHighlightPainter oldDelegate) => false;
 }

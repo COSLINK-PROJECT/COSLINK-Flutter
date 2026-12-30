@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/creator_models.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../shared/widgets/detail_scaffold.dart';
 import '../../shared/widgets/photo_picker.dart';
 import '../bookings/bookings_screen.dart';
@@ -111,19 +112,28 @@ class _CreatorScreenState extends State<CreatorScreen> {
     final scheme = Theme.of(context).colorScheme;
     final children = <Widget>[
       Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
             child: Text(
               '入驻记录',
               style: TextStyle(
                 color: scheme.onSurface,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+                height: 1.2,
               ),
             ),
           ),
           TextButton(
             onPressed: state.busy ? null : auth.loadHistory,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              visualDensity: VisualDensity.compact,
+              foregroundColor: scheme.onSurfaceVariant,
+            ),
             child: const Text('刷新进度'),
           ),
         ],
@@ -159,7 +169,8 @@ class _CreatorScreenState extends State<CreatorScreen> {
     } else {
       final occupied = history.occupied;
       if (history.profiles.isNotEmpty) {
-        children.add(const SizedBox(height: 14));
+        children.add(const SizedBox(height: CoslinkSpace.base));
+        children.add(Divider(height: 1, color: scheme.outline));
         children.add(
           _CreatorEntryCard(
             title: '我的服务',
@@ -168,7 +179,7 @@ class _CreatorScreenState extends State<CreatorScreen> {
             onPressed: () => _push((_) => const MyServicesScreen()),
           ),
         );
-        children.add(const SizedBox(height: 10));
+        children.add(Divider(height: 1, color: scheme.outline));
         children.add(
           _CreatorEntryCard(
             title: '收到的评价',
@@ -177,7 +188,7 @@ class _CreatorScreenState extends State<CreatorScreen> {
             onPressed: () => _push((_) => const CreatorReviewsScreen()),
           ),
         );
-        children.add(const SizedBox(height: 10));
+        children.add(Divider(height: 1, color: scheme.outline));
         children.add(
           _CreatorEntryCard(
             title: '我的档期',
@@ -186,7 +197,7 @@ class _CreatorScreenState extends State<CreatorScreen> {
             onPressed: () => _push((_) => const ScheduleScreen()),
           ),
         );
-        children.add(const SizedBox(height: 10));
+        children.add(Divider(height: 1, color: scheme.outline));
         children.add(
           _CreatorEntryCard(
             title: '接单管理',
@@ -196,25 +207,18 @@ class _CreatorScreenState extends State<CreatorScreen> {
                 _push((_) => const BookingsScreen(initialRole: 'creator')),
           ),
         );
+        children.add(Divider(height: 1, color: scheme.outline));
       }
 
       if (history.records.isEmpty) {
-        children.add(const SizedBox(height: 14));
+        children.add(const SizedBox(height: CoslinkSpace.base));
         children.add(
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: scheme.outline),
-            ),
-            child: Text(
-              '选择你的创作身份，提交一张作品图。通过审核后，大家就能看到你的公开主页。',
-              style: TextStyle(
-                color: scheme.onSurfaceVariant,
-                fontSize: 13,
-                height: 1.55,
-              ),
+          Text(
+            '选择你的创作身份，提交一张作品图。通过审核后，大家就能看到你的公开主页。',
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: 13,
+              height: 1.6,
             ),
           ),
         );
@@ -224,7 +228,7 @@ class _CreatorScreenState extends State<CreatorScreen> {
         final profile = record.approved
             ? history.profileFor(record.creator.type)
             : null;
-        children.add(const SizedBox(height: 12));
+        children.add(const SizedBox(height: CoslinkSpace.base));
         children.add(
           _RecordCard(
             record: record,
@@ -247,14 +251,14 @@ class _CreatorScreenState extends State<CreatorScreen> {
         (key) => !occupied.contains(key),
       );
       if (hasOpenIdentity) {
-        children.add(const SizedBox(height: 16));
+        children.add(const SizedBox(height: CoslinkSpace.xl));
         children.add(
           FilledButton(
             onPressed: state.busy ? null : () => _openForm(0),
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+              shape: const RoundedRectangleBorder(
+                borderRadius: CoslinkRadius.controlAll,
               ),
             ),
             child: const Text('申请创作者身份'),
@@ -284,42 +288,51 @@ class _CreatorEntryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: scheme.outline),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: scheme.onSurface,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
+    return InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(CoslinkRadius.small),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: CoslinkSpace.base),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.1,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  caption,
-                  style: TextStyle(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: 12,
-                    height: 1.4,
+                  const SizedBox(height: CoslinkSpace.xs),
+                  Text(
+                    caption,
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 12.5,
+                      height: 1.45,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          FilledButton.tonal(onPressed: onPressed, child: Text(actionLabel)),
-        ],
+            const SizedBox(width: CoslinkSpace.md),
+            Text(
+              actionLabel,
+              style: TextStyle(
+                color: scheme.primary,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(Icons.chevron_right_rounded, size: 18, color: scheme.primary),
+          ],
+        ),
       ),
     );
   }
@@ -357,10 +370,11 @@ class _RecordCard extends StatelessWidget {
         : creator.role;
     final approvedProfile = record.approved ? profile : null;
     return Container(
-      padding: const EdgeInsets.all(20),
+      width: double.infinity,
+      padding: const EdgeInsets.all(CoslinkSpace.base),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: CoslinkRadius.cardAll,
         border: Border.all(color: scheme.outline),
       ),
       child: Column(
@@ -374,8 +388,9 @@ class _RecordCard extends StatelessWidget {
                   creator.role,
                   style: TextStyle(
                     color: scheme.onSurface,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.1,
                   ),
                 ),
               ),
@@ -384,18 +399,18 @@ class _RecordCard extends StatelessWidget {
                 record.statusLabel,
                 style: TextStyle(
                   color: rejected ? scheme.error : scheme.primary,
-                  fontSize: 13,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: CoslinkSpace.sm),
           Text(
             '${creator.name} · ${creator.city} · ${record.date}',
             style: TextStyle(
               color: scheme.onSurfaceVariant,
-              fontSize: 12.5,
+              fontSize: 12,
               height: 1.4,
             ),
           ),
@@ -404,9 +419,9 @@ class _RecordCard extends StatelessWidget {
             '$title  ·  ${creator.quote}',
             style: TextStyle(
               color: scheme.onSurface,
-              fontSize: 14,
+              fontSize: 13.5,
               fontWeight: FontWeight.w600,
-              height: 1.4,
+              height: 1.45,
             ),
           ),
           if (rejected) ...[
@@ -587,7 +602,8 @@ class _ApplicationFormState extends State<_ApplicationForm> {
             style: TextStyle(
               color: scheme.onSurface,
               fontSize: 16,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.1,
             ),
           ),
           const SizedBox(height: 10),
@@ -694,8 +710,8 @@ class _ApplicationFormState extends State<_ApplicationForm> {
             onPressed: canSubmit ? _submit : null,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+              shape: const RoundedRectangleBorder(
+                borderRadius: CoslinkRadius.controlAll,
               ),
             ),
             child: Text(enabled ? '提交审核' : '正在提交…'),

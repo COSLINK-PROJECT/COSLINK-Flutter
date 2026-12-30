@@ -1,18 +1,18 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import '../../shared/widgets/photo_picker.dart';
-import 'private_photo.dart';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/state/app_scope.dart';
+import '../../core/theme/coslink_theme.dart';
 import '../../core/utils/format.dart';
+import '../../shared/widgets/photo_picker.dart';
 import '../auth/auth_form.dart';
 import 'message_models.dart';
 import 'message_repository.dart';
+import 'private_photo.dart';
 
 /// 全屏聊天页：拉取最新一页（升序）与更早历史、发送消息、标记已读。
 /// 推送触发 REST 同步；离线时恢复 6 秒轮询。
@@ -444,10 +444,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   bool _shouldShowTime(ChatMessage? previous, ChatMessage message) {
     if (previous == null) return true;
-    if (previous.senderId != message.senderId) return true;
     final earlier = parseInstant(previous.createdAt);
     final later = parseInstant(message.createdAt);
-    if (earlier == null || later == null) return false;
+    if (earlier == null || later == null) {
+      // 时间无法解析时退回到按发送者切换分段，至少保留基本分隔。
+      return previous.senderId != message.senderId;
+    }
+    // 只在首条或与上一条间隔达到 5 分钟时显示时间，避免每条气泡都被时间切碎。
     return later.difference(earlier).inSeconds >= _timeGapSeconds;
   }
 
@@ -470,14 +473,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Widget _topBar(ColorScheme scheme, AccountState state) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 12, 6),
+      padding: const EdgeInsets.fromLTRB(
+        CoslinkSpace.md,
+        CoslinkSpace.sm,
+        CoslinkSpace.xs,
+        CoslinkSpace.sm,
+      ),
       child: Row(
         children: [
           IconButton(
             tooltip: '返回',
             onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.arrow_back_rounded, size: 22),
+            icon: const Icon(Icons.arrow_back_rounded, size: 21),
+            style: IconButton.styleFrom(
+              backgroundColor: scheme.surface,
+              foregroundColor: scheme.onSurface,
+              side: BorderSide(color: scheme.outline),
+            ),
           ),
+          const SizedBox(width: CoslinkSpace.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -489,11 +503,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: scheme.onSurface,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 17,
+                    height: 1.25,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
                   ),
                 ),
-                const SizedBox(height: 1),
+                const SizedBox(height: 2),
                 Text(
                   context.auth.repository.inbox?.connected == true
                       ? '站内私信 · 实时同步'
@@ -501,6 +517,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
                     fontSize: 11.5,
+                    height: 1.3,
                   ),
                 ),
               ],
@@ -524,7 +541,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         children: [
           const LinearProgressIndicator(),
           Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(CoslinkSpace.lg),
             child: Text(
               '正在恢复登录状态…',
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13.5),
@@ -535,7 +552,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     if (!state.signedIn) {
       return SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(CoslinkSpace.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -543,7 +560,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               '登录后即可查看并发送站内私信。',
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13.5),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: CoslinkSpace.md),
             const AuthForm(),
           ],
         ),
@@ -551,15 +568,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     if (_messages == null && _loadError != null) {
       return SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(CoslinkSpace.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               _loadError!,
-              style: TextStyle(color: scheme.error, fontSize: 13.5),
+              style: TextStyle(
+                color: scheme.error,
+                fontSize: 13.5,
+                height: 1.45,
+              ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: CoslinkSpace.md),
             OutlinedButton(onPressed: _retryFirstLoad, child: const Text('重试')),
           ],
         ),
@@ -567,7 +588,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     if (_messages == null) {
       return const Padding(
-        padding: EdgeInsets.all(24),
+        padding: EdgeInsets.all(CoslinkSpace.xl),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [LinearProgressIndicator()],
@@ -578,7 +599,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(child: _messageList(scheme, state.user?.id)),
-        ..._composer(scheme),
+        _composer(scheme),
       ],
     );
   }
@@ -587,11 +608,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final list = _messages ?? const <ChatMessage>[];
     return ListView(
       controller: _scrollController,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(
+        CoslinkSpace.base,
+        CoslinkSpace.sm,
+        CoslinkSpace.base,
+        CoslinkSpace.base,
+      ),
       children: [
         if (_hasMore)
           Padding(
-            padding: const EdgeInsets.only(bottom: 4),
+            padding: const EdgeInsets.only(bottom: CoslinkSpace.sm),
             child: OutlinedButton(
               onPressed: _loadingEarlier ? null : _loadEarlier,
               child: Text(_loadingEarlier ? '正在加载更早的消息…' : '加载更早的消息'),
@@ -599,7 +625,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           )
         else if (list.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.only(bottom: CoslinkSpace.sm),
             child: Text(
               '已显示全部消息',
               textAlign: TextAlign.center,
@@ -608,15 +634,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
         if (list.isEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 48),
+            padding: const EdgeInsets.only(top: CoslinkSpace.xxxl),
             child: Column(
               children: [
+                Icon(
+                  Icons.chat_bubble_outline_rounded,
+                  size: 26,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: CoslinkSpace.md),
                 Text(
                   '还没有消息',
                   style: TextStyle(
                     color: scheme.onSurface,
                     fontSize: 16,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.1,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -624,7 +657,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   '发条消息和对方确认一下服务细节吧。',
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
-                    fontSize: 12.5,
+                    fontSize: 13.5,
+                    height: 1.5,
                   ),
                 ),
               ],
@@ -654,79 +688,134 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  List<Widget> _composer(ColorScheme scheme) {
+  Widget _composer(ColorScheme scheme) {
     final length = messageCodePointLength(_draft.trim());
-    return [
-      if (_error != null)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 2, 20, 2),
-          child: Text(
-            _error!,
-            style: TextStyle(color: scheme.error, fontSize: 12.5),
-          ),
-        ),
-      if (_photo != null)
-        Row(
+    final canSend = !_sending && (_draft.trim().isNotEmpty || _photo != null);
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(top: BorderSide(color: scheme.outline)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(width: 16),
-            PhotoPreview(_photo!, width: 60, height: 60),
-            TextButton(
-              onPressed: _sending ? null : () => setState(() => _photo = null),
-              child: const Text('移除图片'),
-            ),
-          ],
-        ),
-      if (length > 1800)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Text(
-            '$length / $maxMessageLength',
-            textAlign: TextAlign.end,
-            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11.5),
-          ),
-        ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(14, 4, 10, 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            IconButton(
-              tooltip: '添加图片',
-              icon: const Icon(Icons.image_outlined),
-              onPressed: _sending ? null : _pickPhoto,
-            ),
-            Expanded(
-              child: TextField(
-                controller: _draftController,
-                enabled: !_sending,
-                minLines: 1,
-                maxLines: 4,
-                keyboardType: TextInputType.multiline,
-                onChanged: _onDraftChanged,
-                decoration: const InputDecoration(hintText: '输入消息…'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              height: 52,
-              child: FilledButton(
-                onPressed: _sending || (_draft.trim().isEmpty && _photo == null)
-                    ? null
-                    : _send,
-                style: FilledButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(22),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  CoslinkSpace.base,
+                  CoslinkSpace.sm,
+                  CoslinkSpace.base,
+                  0,
                 ),
-                child: Text(_sending ? '发送中' : '发送'),
+                child: Text(
+                  _error!,
+                  style: TextStyle(
+                    color: scheme.error,
+                    fontSize: 12.5,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            if (_photo != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  CoslinkSpace.base,
+                  CoslinkSpace.md,
+                  CoslinkSpace.base,
+                  0,
+                ),
+                child: Row(
+                  children: [
+                    PhotoPreview(
+                      _photo!,
+                      width: 56,
+                      height: 56,
+                      borderRadius: BorderRadius.circular(CoslinkRadius.small),
+                    ),
+                    const SizedBox(width: CoslinkSpace.sm),
+                    TextButton(
+                      onPressed: _sending
+                          ? null
+                          : () => setState(() => _photo = null),
+                      child: const Text('移除图片'),
+                    ),
+                  ],
+                ),
+              ),
+            if (length > 1800)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  CoslinkSpace.base,
+                  CoslinkSpace.sm,
+                  CoslinkSpace.base,
+                  0,
+                ),
+                child: Text(
+                  '$length / $maxMessageLength',
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                CoslinkSpace.sm,
+                CoslinkSpace.sm,
+                CoslinkSpace.md,
+                CoslinkSpace.sm,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  IconButton(
+                    tooltip: '添加图片',
+                    icon: const Icon(Icons.image_outlined),
+                    color: scheme.onSurfaceVariant,
+                    onPressed: _sending ? null : _pickPhoto,
+                  ),
+                  Expanded(
+                    child: TextField(
+                      controller: _draftController,
+                      enabled: !_sending,
+                      minLines: 1,
+                      maxLines: 4,
+                      keyboardType: TextInputType.multiline,
+                      onChanged: _onDraftChanged,
+                      decoration: const InputDecoration(
+                        hintText: '输入消息…',
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 11,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: CoslinkSpace.sm),
+                  FilledButton(
+                    onPressed: canSend ? _send : null,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          CoslinkRadius.control,
+                        ),
+                      ),
+                    ),
+                    child: Text(_sending ? '发送中' : '发送'),
+                  ),
+                ],
               ),
             ),
           ],
         ),
       ),
-      const SafeArea(top: false, child: SizedBox.shrink()),
-    ];
+    );
   }
 }
 
@@ -757,7 +846,7 @@ class _MessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final background = mine ? scheme.primary : scheme.surfaceContainerHighest;
+    final background = mine ? scheme.primary : scheme.surface;
     final foreground = mine ? scheme.onPrimary : scheme.onSurface;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -767,7 +856,7 @@ class _MessageBubble extends StatelessWidget {
       children: [
         if (showTime)
           Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 2),
+            padding: const EdgeInsets.only(top: 12, bottom: 8),
             child: SizedBox(
               width: double.infinity,
               child: Text(
@@ -776,26 +865,32 @@ class _MessageBubble extends StatelessWidget {
                 style: TextStyle(
                   color: scheme.onSurfaceVariant,
                   fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 0.1,
                 ),
               ),
             ),
           ),
         if (showReceipt)
-          Text(
-            message.readAt == null ? '未读' : '已读',
-            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 3),
+            child: Text(
+              message.readAt == null ? '未读' : '已读',
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+            ),
           ),
         Container(
           constraints: const BoxConstraints(maxWidth: 280),
-          margin: const EdgeInsets.only(bottom: 4),
+          margin: const EdgeInsets.only(bottom: 6),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: background,
+            border: mine ? null : Border.all(color: scheme.outline),
             borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(mine ? 20 : 6),
-              topRight: Radius.circular(mine ? 6 : 20),
-              bottomLeft: const Radius.circular(20),
-              bottomRight: const Radius.circular(20),
+              topLeft: Radius.circular(mine ? CoslinkRadius.media : 4),
+              topRight: Radius.circular(mine ? 4 : CoslinkRadius.media),
+              bottomLeft: const Radius.circular(CoslinkRadius.media),
+              bottomRight: const Radius.circular(CoslinkRadius.media),
             ),
           ),
           child: Column(
@@ -803,15 +898,17 @@ class _MessageBubble extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ?photo,
-              if (message.body.isNotEmpty)
+              if (message.body.isNotEmpty) ...[
+                if (photo != null) const SizedBox(height: CoslinkSpace.sm),
                 Text(
                   message.body,
                   style: TextStyle(
                     color: foreground,
                     fontSize: 14.5,
-                    height: 1.4,
+                    height: 1.45,
                   ),
                 ),
+              ],
             ],
           ),
         ),
